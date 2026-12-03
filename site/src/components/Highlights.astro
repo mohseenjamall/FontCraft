@@ -4,6 +4,7 @@ import arabicShot from '../assets/arabic.png';
 import activationShot from '../assets/activation-off.png';
 import gridShot from '../assets/grid.png';
 import collectionsShot from '../assets/collections.png';
+import darkShot from '../assets/dark.png';
 ---
 
 <section class="section" id="highlights">
@@ -150,7 +151,7 @@ import collectionsShot from '../assets/collections.png';
         <figure class="h-media">
           <Image
             src={gridShot}
-            alt="FontCraft grid view: square cards, each showing a letter in its font, with a switch to turn it on or off."
+            alt="FontCraft grid view: square cards, each showing the typed text in its font, with a switch to turn it on or off."
             widths={[480, 720, 960]}
             sizes="(max-width: 899px) calc(100vw - 90px), 480px"
             format="webp"
@@ -185,6 +186,30 @@ import collectionsShot from '../assets/collections.png';
           />
           <figcaption>
             The Arabic collection, with a bar to turn every font shown on or off.
+          </figcaption>
+        </figure>
+      </li>
+      <li class="highlight" data-reveal>
+        <span class="h-number" aria-hidden="true">08</span>
+        <div class="h-body">
+          <h3>Dark when your system is</h3>
+          <p>
+            FontCraft follows your system light or dark setting, so a late-night font hunt is easy on the eyes.
+          </p>
+        </div>
+        <figure class="h-media">
+          <Image
+            src={darkShot}
+            alt="FontCraft in dark mode: the font list with light sample text on a dark surface."
+            widths={[480, 720, 960]}
+            sizes="(max-width: 899px) calc(100vw - 90px), 480px"
+            format="webp"
+            quality={80}
+            loading="lazy"
+            decoding="async"
+          />
+          <figcaption>
+            Dark mode, switched by the system setting.
           </figcaption>
         </figure>
       </li>
@@ -291,8 +316,7 @@ import collectionsShot from '../assets/collections.png';
     background: var(--bg-raised);
   }
 
-  .highlight:nth-child(2),
-  .highlight:nth-child(7) {
+  .highlight:nth-child(2) {
     grid-column: span 2;
   }
 
@@ -494,8 +518,7 @@ import collectionsShot from '../assets/collections.png';
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .highlight:nth-child(2),
-    .highlight:nth-child(7) {
+    .highlight:nth-child(2) {
       grid-column: auto;
     }
 
