@@ -54,7 +54,7 @@ pub fn files_path() -> PathBuf {
     files_file().unwrap_or_default()
 }
 
-/// The font files saved at `path`, one per line; paths that no longer exist are skipped.
+/// The font files saved at `path`, one per line. Missing ones are kept: their drive may come back.
 pub fn read_files(path: &Path) -> Vec<PathBuf> {
     std::fs::read_to_string(path)
         .unwrap_or_default()
@@ -62,7 +62,6 @@ pub fn read_files(path: &Path) -> Vec<PathBuf> {
         .map(str::trim)
         .filter(|l| !l.is_empty())
         .map(PathBuf::from)
-        .filter(|p| p.is_file())
         .collect()
 }
 
@@ -159,7 +158,7 @@ mod tests {
     }
 
     #[test]
-    fn added_files_roundtrip_and_missing_ones_are_skipped() {
+    fn added_files_roundtrip_and_missing_ones_are_kept() {
         let dir = std::env::temp_dir().join(format!("fontcraft_files_{}", std::process::id()));
         let path = dir.join("files.txt");
         let _ = std::fs::remove_dir_all(&dir);
@@ -172,8 +171,8 @@ mod tests {
         write_files(&path, &[plain.clone(), arabic.clone()]);
         assert_eq!(read_files(&path), vec![plain.clone(), arabic]);
         let gone = dir.join("gone.ttf");
-        write_files(&path, &[plain.clone(), gone]);
-        assert_eq!(read_files(&path), vec![plain]);
+        write_files(&path, &[plain.clone(), gone.clone()]);
+        assert_eq!(read_files(&path), vec![plain, gone]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -20,9 +20,13 @@ impl FontApp {
     pub(crate) fn add_files(&mut self, paths: Vec<PathBuf>) {
         let mut rejected = false;
         let mut new = Vec::new();
+        let mut retry = Vec::new();
+        let unreadable = self.unreadable_added();
         for path in paths {
             if !crate::scan::is_font_file(&path) {
                 rejected = true;
+            } else if unreadable.iter().any(|saved| same(saved, &path)) {
+                retry.push(path); // picked again, e.g. the drive is back: read it again
             } else if !self.added_files.iter().any(|saved| same(saved, &path))
                 && !new.iter().any(|saved: &PathBuf| same(saved, &path))
             {
@@ -33,6 +37,9 @@ impl FontApp {
         if !new.is_empty() {
             self.added_files.extend(new.iter().cloned());
             crate::store::write_files(&self.added_store, &self.added_files);
+        }
+        new.extend(retry);
+        if !new.is_empty() {
             self.scan.start(new.into_iter().map(|p| (self.added_source, p)).collect());
             self.scan_done = false;
         }
@@ -108,20 +115,23 @@ impl FontApp {
         }
     }
 
-    /// Drops saved files that the scan could not read (corrupt or gone) so the list never keeps
-    /// a path with nothing behind it in view.
-    pub(crate) fn prune_added(&mut self) {
-        if !self.scan_done || self.added_files.is_empty() {
-            return;
+    /// Saved files with nothing in view (corrupt, or on a drive that is not there). They stay
+    /// saved until the person removes them, so unplugging a drive forgets nothing.
+    pub(crate) fn unreadable_added(&self) -> Vec<PathBuf> {
+        if !self.scan_done {
+            return Vec::new();
         }
-        let seen: std::collections::HashSet<PathBuf> = self.faces.iter().map(|f| f.path.clone()).collect();
-        let before = self.added_files.len();
-        self.added_files.retain(|path| path.is_file() && seen.contains(path));
-        if self.added_files.len() < before {
-            crate::store::write_files(&self.added_store, &self.added_files);
-            if self.source == Some(self.added_source) && self.added_files.is_empty() {
-                self.source = None;
-            }
+        let seen: std::collections::HashSet<PathBuf> = self.faces.iter().map(|f| crate::activate::norm(&f.path)).collect();
+        self.added_files.iter().filter(|path| !seen.contains(&crate::activate::norm(path))).cloned().collect()
+    }
+
+    /// Takes the unreadable files off the saved list, on the person's request.
+    pub(crate) fn forget_unreadable_added(&mut self) {
+        let gone = self.unreadable_added();
+        self.added_files.retain(|saved| !gone.iter().any(|path| same(saved, path)));
+        crate::store::write_files(&self.added_store, &self.added_files);
+        if self.source == Some(self.added_source) && self.added_files.is_empty() {
+            self.source = None;
         }
     }
 }

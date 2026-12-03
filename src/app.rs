@@ -174,7 +174,7 @@ impl FontApp {
         // back on) even when it lives outside the scanned folders.
         let saved = crate::disabled::Saved::load(&store).entries.into_iter().filter_map(|e| e.path());
         jobs.extend(scan::fontbase_activated().into_iter().chain(saved).filter(|p| p.is_file()).map(|p| (activated, p)));
-        jobs.extend(added_files.iter().cloned().map(|p| (added_source, p)));
+        jobs.extend(added_files.iter().filter(|p| p.is_file()).cloned().map(|p| (added_source, p)));
         let mut scan = Scans::new();
         scan.start(jobs);
         Self {
@@ -411,9 +411,6 @@ impl FontApp {
             self.faces.extend(new);
             self.families = group(&self.faces);
             self.refresh_counts();
-        }
-        if done {
-            self.prune_added();
         }
     }
 
@@ -869,6 +866,18 @@ impl FontApp {
                         }
                         if let Some(i) = remove {
                             self.remove_folder(i);
+                        }
+                        let unreadable = self.unreadable_added();
+                        if !unreadable.is_empty() {
+                            let n = unreadable.len();
+                            let text = format!("{n} added file{} can't be read", if n == 1 { "" } else { "s" });
+                            let paths: Vec<String> = unreadable.iter().map(|p| p.display().to_string()).collect();
+                            ui.label(RichText::new(text).size(theme::size::SECONDARY).color(color::CHROME_TEXT_DIM))
+                                .on_hover_text(paths.join("
+"));
+                            if widgets::ghost_button(ui, "Remove from list").clicked() {
+                                self.forget_unreadable_added();
+                            }
                         }
                         ui.add_space(theme::space::M);
                         ui.horizontal_wrapped(|ui| {
@@ -1891,7 +1900,7 @@ mod tests {
     }
 
     #[test]
-    fn corrupt_added_file_is_pruned_instead_of_staying_a_ghost() {
+    fn unreadable_added_files_stay_saved_until_removed() {
         let dir = std::env::temp_dir().join(format!("fontcraft_prune_files_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -1899,11 +1908,21 @@ mod tests {
         let bad = dir.join("bad.ttf");
         std::fs::write(&bad, b"not a font").unwrap();
         let store = dir.join("files.txt");
+        let gone = dir.join("unplugged.ttf");
         let mut app = FontApp::for_test(4, vec![sourced(&good, "Good", 3)]);
-        app.added_files = vec![good.clone(), bad];
+        app.added_files = vec![good.clone(), bad.clone(), gone.clone()];
         app.added_store = store.clone();
+        app.scan_done = false;
+        assert!(app.unreadable_added().is_empty(), "nothing is judged while scanning");
         app.scan_done = true;
-        app.prune_added();
+        assert_eq!(app.unreadable_added(), vec![bad.clone(), gone]);
+        assert_eq!(app.added_files.len(), 3, "nothing is forgotten by itself");
+        // Picking one again rescans it without listing it twice.
+        app.add_files(vec![bad]);
+        assert_eq!(app.added_files.len(), 3);
+        assert!(!app.scan_done);
+        app.scan_done = true;
+        app.forget_unreadable_added();
         assert_eq!(app.added_files, vec![good.clone()]);
         assert_eq!(crate::store::read_files(&store), vec![good]);
         let _ = std::fs::remove_dir_all(&dir);
