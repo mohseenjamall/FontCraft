@@ -9,7 +9,11 @@ Version 1.2.0
 
 - **All your fonts in one list.** Shows system fonts, fonts installed for your user, fonts turned on by
   FontBase, and any folders you add, grouped by family.
-- **Live preview.** Type your own sample text and pick a size from 6 to 180 px (starts at 42 px).
+- **Live preview.** Type your own sample text and pick a size from 6 to 180 px (starts at 42 px) in the list.
+  The grid cards show your text too, each in its own font.
+- **Add single fonts.** Use **Add fonts**, or drop files on the window. FontCraft only remembers where they
+  are; it never copies, moves or deletes them.
+- **Dark mode.** FontCraft follows your system light or dark setting.
 - **Right sample for each script.** A font that has no Latin letters shows a sample in its own
   writing system: Chinese, Japanese, Arabic, Hebrew, Devanagari, Thai and others.
 - **Family details.** Click a family to see every style and a waterfall at 72, 48, 24 and 14 px.

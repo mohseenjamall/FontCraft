@@ -1,5 +1,5 @@
-//! The window: dark header with preview text and size, dark sidebar with font sources,
-//! light list of font families previewed in their own typeface, and a detail panel.
+//! The window: dark header with preview text and a size slider for the list, dark sidebar with
+//! font sources, light list of font families previewed in their own typeface, and a detail panel.
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -21,6 +21,8 @@ const SIZE_MIN: f32 = 6.0;
 const SIZE_MAX: f32 = 180.0;
 const SIZE_STEP: f64 = 2.0;
 const SIZE_DEFAULT: f32 = 42.0;
+/// Grid cards draw the typed preview at this fixed size; the slider only drives the list.
+const CARD_TEXT_SIZE: f32 = 36.0;
 const WATERFALL: [f32; 4] = [72.0, 48.0, 24.0, 14.0];
 
 pub struct Family {
@@ -775,10 +777,12 @@ impl FontApp {
                     } else {
                         (100.0, 180.0, true)
                     };
-                    let gaps = 4.0 * theme::space::M;
-                    let label_w = if show_label { 40.0 } else { 0.0 };
+                    // The size slider belongs to the list only; in the grid the preview box takes its freed width.
+                    let slider_w = if in_list { slider_w } else { 0.0 };
+                    let label_w = if in_list && show_label { 40.0 } else { 0.0 };
+                    let gaps = (if in_list { 4.0 } else { 3.0 }) * theme::space::M;
                     let width = (avail - label_w - slider_w - 70.0 - 100.0 - search_w - gaps).max(100.0);
-                    // The preview text and size drive both views: the list and each grid card.
+                    // The preview text drives both views: the list sample and each grid card.
                     ui.add(
                         egui::TextEdit::singleline(&mut self.text)
                             .hint_text("Type something to preview…")
@@ -788,14 +792,16 @@ impl FontApp {
                             .background_color(color::CHROME_RAISED),
                     );
                     ui.add_space(theme::space::M);
-                    ui.scope(|ui| {
-                        ui.spacing_mut().slider_width = slider_w;
-                        if show_label {
-                            ui.label(RichText::new("Size").color(color::CHROME_TEXT_DIM));
-                        }
-                        widgets::ruler_slider(ui, &mut self.size, SIZE_MIN..=SIZE_MAX, SIZE_STEP);
-                    });
-                    ui.add_space(theme::space::M);
+                    if in_list {
+                        ui.scope(|ui| {
+                            ui.spacing_mut().slider_width = slider_w;
+                            if show_label {
+                                ui.label(RichText::new("Size").color(color::CHROME_TEXT_DIM));
+                            }
+                            widgets::ruler_slider(ui, &mut self.size, SIZE_MIN..=SIZE_MAX, SIZE_STEP);
+                        });
+                        ui.add_space(theme::space::M);
+                    }
                     if let Some(i) = widgets::segmented(ui, &["List", "Grid"], if in_list { 0 } else { 1 }) {
                         let view = if i == 1 { grid::View::Grid } else { grid::View::List };
                         self.set_view(view);
@@ -1193,7 +1199,7 @@ impl FontApp {
             egui::pos2(card.right() - theme::space::S, footer_top),
         );
         if let Some(text) = card_preview(&self.text) {
-            let size = self.size.min(36.0);
+            let size = CARD_TEXT_SIZE;
             let (font, color) = match &family {
                 Some(f) => {
                     let d = pick_font(ui.ctx(), f.clone(), text, size, color::ink());
