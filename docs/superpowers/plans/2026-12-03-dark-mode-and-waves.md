@@ -41,7 +41,9 @@
 ### Task 3: evidence (orchestrator)
 Screenshots of list, grid, details, banner at 1280x800 and 720x480 in both themes; `bench.ps1`; `GATES-dark-mode.md`; `assets/whats-new.md` at release time only.
 
-## Part B: waves (each starts after the previous is merged and gets its own short spec and plan)
+## Part B: waves (each gets its own short spec and plan)
+
+Owner's decision 2026-12-03: 1.4.0 ships dark mode, grid preview and the new icon. All the features below ship together as **one release, 1.5.0**, on branch `release/1.5.0`; this replaces the 1.5 / 1.6 / 1.7 numbers in the table.
 
 | Release | Tasks | New or changed files |
 |---|---|---|

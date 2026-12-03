@@ -1,3 +1,8 @@
+## 1.4.0
+- Dark mode: FontCraft now follows your system light or dark setting
+- The grid view shows the text you type, each card in its own font
+- A new FontCraft icon
+
 ## 1.3.1
 - New Windows setup file: installs FontCraft with a Start menu shortcut, no administrator needed
 - The FontCraft icon now shows on the program file and on the taskbar
