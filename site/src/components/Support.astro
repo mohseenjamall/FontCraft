@@ -1,5 +1,6 @@
 ---
 const supportUrl = 'https://buymeacoffee.com/mohseenjamalll';
+const instapayUrl = 'https://ipn.eg/S/mohseenjamall/instapay/7NNkYX';
 ---
 
 <section class="support" id="support" aria-labelledby="support-title">
@@ -11,9 +12,14 @@ const supportUrl = 'https://buymeacoffee.com/mohseenjamalll';
         building it and ship the features still marked Coming.
       </p>
     </div>
-    <a class="btn btn-primary" href={supportUrl} target="_blank" rel="noopener noreferrer">
-      Buy me a coffee <span aria-hidden="true">&nearr;</span>
-    </a>
+    <div class="support-actions">
+      <a class="btn btn-primary" href={instapayUrl} target="_blank" rel="noopener noreferrer">
+        InstaPay (Egypt) <span aria-hidden="true">&nearr;</span>
+      </a>
+      <a class="btn btn-primary" href={supportUrl} target="_blank" rel="noopener noreferrer">
+        Buy me a coffee <span aria-hidden="true">&nearr;</span>
+      </a>
+    </div>
   </div>
 </section>
 
@@ -31,6 +37,12 @@ const supportUrl = 'https://buymeacoffee.com/mohseenjamalll';
     flex-wrap: wrap;
   }
 
+  .support-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
   .support-copy {
     max-width: 58ch;
   }
@@ -46,7 +58,7 @@ const supportUrl = 'https://buymeacoffee.com/mohseenjamalll';
   }
 
   @media (max-width: 480px) {
-    .support-inner :global(.btn) {
+    .support-actions, .support-inner :global(.btn) {
       width: 100%;
       justify-content: center;
     }

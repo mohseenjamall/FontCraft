@@ -1,9 +1,9 @@
-//! The "Buy me a coffee" support link and the app picture (window icon and support card).
+//! The support link (the site section that lists the ways to give) and the app picture (window icon and support card).
 use std::process::Command;
 
 use eframe::egui;
 
-pub const SUPPORT_URL: &str = "https://buymeacoffee.com/mohseenjamalll";
+pub const SUPPORT_URL: &str = "https://mohseenjamall.github.io/FontCraft/#support";
 const ART: &[u8] = include_bytes!("../assets/app-art.png");
 
 /// The picture decoded to RGBA (256x256).
@@ -38,8 +38,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn support_url_is_the_buymeacoffee_page() {
-        assert_eq!(SUPPORT_URL, concat!("https://buymeacoffee.com/", "mohseenjamalll"));
+    fn support_url_is_the_site_support_section() {
+        assert_eq!(SUPPORT_URL, concat!("https://mohseenjamall.github.io/", "FontCraft/#support"));
     }
 
     #[test]

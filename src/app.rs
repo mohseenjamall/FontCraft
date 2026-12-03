@@ -957,7 +957,7 @@ impl FontApp {
                         ui.vertical(|ui| {
                             ui.label(RichText::new("Support FontCraft").size(theme::size::SECONDARY).color(color::CHROME_TEXT));
                             ui.add_space(2.0);
-                            if widgets::ghost_button(ui, "Buy me a coffee").clicked() {
+                            if widgets::ghost_button(ui, "Ways to support").clicked() {
                                 self.notice = crate::support::open_support().err();
                             }
                         });

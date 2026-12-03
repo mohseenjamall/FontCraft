@@ -2,6 +2,7 @@
 - Dark mode: FontCraft now follows your system light or dark setting
 - The grid view shows the text you type, each card in its own font
 - A new FontCraft icon
+- Support FontCraft with InstaPay as well as Buy Me a Coffee
 
 ## 1.3.1
 - New Windows setup file: installs FontCraft with a Start menu shortcut, no administrator needed

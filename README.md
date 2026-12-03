@@ -163,3 +163,8 @@ Collections and tags, the character map, OpenType feature controls and variable-
 ## License
 
 FontCraft is released under the [MIT license](LICENSE). The bundled UI fonts (Archivo, IBM Plex Mono) are under the SIL Open Font License.
+
+## Support
+
+- InstaPay (Egypt): https://ipn.eg/S/mohseenjamall/instapay/7NNkYX
+- Buy Me a Coffee: https://buymeacoffee.com/mohseenjamalll
