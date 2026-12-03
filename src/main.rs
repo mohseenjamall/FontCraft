@@ -96,6 +96,12 @@ fn main() -> eframe::Result {
     let collection = arg("--collection");
     // Starts in the grid, "grid", or the default list (used with --screenshot to check the cards).
     let view = arg("--view");
+    // Forces "light" or "dark" for screenshots; without it the system decides.
+    let theme = arg("--theme").and_then(|v| match v.as_str() {
+        "light" => Some(egui::Theme::Light),
+        "dark" => Some(egui::Theme::Dark),
+        _ => None,
+    });
 
     // Shows the current version's "What's new" banner, for screenshots.
     let whats_new = args.iter().any(|a| a == "--whats-new");
@@ -124,6 +130,9 @@ fn main() -> eframe::Result {
         Box::new(move |cc| {
             let checking = shot_path.is_some();
             let shot = shot_path.map(|path| Shot { path, requested: false, image: Default::default() });
+            if let Some(theme) = theme {
+                cc.egui_ctx.set_theme(theme);
+            }
             let mut app = app::FontApp::new(&cc.egui_ctx);
             // Checks stay offline unless a test names the latest version itself.
             if !checking || std::env::var_os("FONTCRAFT_LATEST").is_some() {

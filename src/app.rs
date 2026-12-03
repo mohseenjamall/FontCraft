@@ -365,7 +365,7 @@ impl FontApp {
         self.counts = counts;
     }
 
-    /// Scripts the typed preview text needs a font to support (list view only; the grid ignores the text).
+    /// Scripts the typed preview text needs a font to support (list view only; the grid draws the text but does not filter by it).
     pub fn text_need(&self) -> u16 {
         if self.view == grid::View::List { crate::samples::scripts_in(&self.text) } else { 0 }
     }
@@ -470,8 +470,14 @@ fn pick_font(ctx: &egui::Context, family: egui::FontFamily, sample: &str, size: 
     if ctx.fonts_mut(|f| f.has_glyphs(&own, sample)) {
         Drawn { font: own, color: ink, has_all: true }
     } else {
-        Drawn { font: FontId::proportional(size), color: color::INK_MUTED, has_all: false }
+        Drawn { font: FontId::proportional(size), color: color::ink_muted(), has_all: false }
     }
+}
+
+/// The typed preview text when it has anything to show; whitespace only means the card glyph.
+fn card_preview(text: &str) -> Option<&str> {
+    let trimmed = text.trim();
+    (!trimmed.is_empty()).then_some(trimmed)
 }
 
 fn folder_label(p: &std::path::Path) -> String {
@@ -482,7 +488,7 @@ fn folder_label(p: &std::path::Path) -> String {
 /// it would need more.
 fn name_galley(ctx: &egui::Context, name: &str) -> std::sync::Arc<egui::Galley> {
     let font = FontId::proportional(theme::size::SECONDARY);
-    let layout = |s: String| ctx.fonts_mut(|f| f.layout(s, font.clone(), color::INK_DIM, grid::CARD_SIZE));
+    let layout = |s: String| ctx.fonts_mut(|f| f.layout(s, font.clone(), color::ink_dim(), grid::CARD_SIZE));
     let galley = layout(name.to_owned());
     if galley.rows.len() <= 2 {
         return galley;
@@ -603,6 +609,7 @@ pub fn group(faces: &[Face]) -> Vec<Family> {
 impl eframe::App for FontApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        theme::sync(&ctx);
         self.frames += 1;
         self.loader.pump(&ctx);
         self.receive_faces();
@@ -629,13 +636,13 @@ impl FontApp {
         egui::Panel::top("whats_new")
             .frame(
                 egui::Frame::NONE
-                    .fill(color::CARD)
-                    .stroke(egui::Stroke::new(1.0, color::CANVAS_LINE))
+                    .fill(color::card())
+                    .stroke(egui::Stroke::new(1.0, color::canvas_line()))
                     .inner_margin(egui::Margin::same(16)),
             )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("New in {version}")).font(FontId::new(15.0, theme::medium())).color(color::COBALT));
+                    ui.label(RichText::new(format!("New in {version}")).font(FontId::new(15.0, theme::medium())).color(color::accent()));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if widgets::primary_button(ui, "Got it").clicked() {
                             self.dismiss_whats_new();
@@ -647,7 +654,7 @@ impl FontApp {
                 });
                 ui.add_space(theme::space::XS);
                 for note in &notes {
-                    ui.add(egui::Label::new(RichText::new(format!("•  {note}")).size(13.0).color(color::INK_DIM)).wrap());
+                    ui.add(egui::Label::new(RichText::new(format!("•  {note}")).size(13.0).color(color::ink_dim())).wrap());
                 }
             });
     }
@@ -682,9 +689,9 @@ impl FontApp {
                         let button = egui::Button::new(
                             RichText::new(label)
                                 .font(FontId::new(theme::size::BODY, theme::medium()))
-                                .color(color::COBALT),
+                                .color(color::accent()),
                         )
-                        .fill(Color32::WHITE)
+                        .fill(color::card())
                         .corner_radius(theme::radius::CONTROL)
                         .min_size(egui::vec2(0.0, 28.0));
                         if ui.add(button).clicked() {
@@ -732,26 +739,24 @@ impl FontApp {
                     let gaps = 4.0 * theme::space::M;
                     let label_w = if show_label { 40.0 } else { 0.0 };
                     let width = (avail - label_w - slider_w - 70.0 - 100.0 - search_w - gaps).max(100.0);
-                    // The preview text and the size only drive the list, so the grid hides them.
-                    if in_list {
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.text)
-                                .hint_text("Type something to preview…")
-                                .desired_width(width)
-                                .min_size(egui::vec2(0.0, 28.0))
-                                .align(egui::Align2::LEFT_CENTER)
-                                .background_color(color::CHROME_RAISED),
-                        );
-                        ui.add_space(theme::space::M);
-                        ui.scope(|ui| {
-                            ui.spacing_mut().slider_width = slider_w;
-                            if show_label {
-                                ui.label(RichText::new("Size").color(color::CHROME_TEXT_DIM));
-                            }
-                            widgets::ruler_slider(ui, &mut self.size, SIZE_MIN..=SIZE_MAX, SIZE_STEP);
-                        });
-                        ui.add_space(theme::space::M);
-                    }
+                    // The preview text and size drive both views: the list and each grid card.
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.text)
+                            .hint_text("Type something to preview…")
+                            .desired_width(width)
+                            .min_size(egui::vec2(0.0, 28.0))
+                            .align(egui::Align2::LEFT_CENTER)
+                            .background_color(color::CHROME_RAISED),
+                    );
+                    ui.add_space(theme::space::M);
+                    ui.scope(|ui| {
+                        ui.spacing_mut().slider_width = slider_w;
+                        if show_label {
+                            ui.label(RichText::new("Size").color(color::CHROME_TEXT_DIM));
+                        }
+                        widgets::ruler_slider(ui, &mut self.size, SIZE_MIN..=SIZE_MAX, SIZE_STEP);
+                    });
+                    ui.add_space(theme::space::M);
                     if let Some(i) = widgets::segmented(ui, &["List", "Grid"], if in_list { 0 } else { 1 }) {
                         let view = if i == 1 { grid::View::Grid } else { grid::View::List };
                         self.set_view(view);
@@ -847,12 +852,12 @@ impl FontApp {
             if locked > 0 {
                 text.push_str(&format!(" · {locked} locked"));
             }
-            ui.label(RichText::new(text).size(theme::size::SECONDARY).color(color::INK_DIM));
+            ui.label(RichText::new(text).size(theme::size::SECONDARY).color(color::ink_dim()));
             ui.add_space(theme::space::S);
             if let Some((on, _)) = self.pending_bulk.clone() {
                 let n = if on { to_on } else { to_off };
                 let undo = if on { "Turn off" } else { "Turn on" };
-                ui.label(RichText::new(format!("{} {n} fonts? {undo} restores them.", if on { "Turn on" } else { "Turn off" })).size(theme::size::SECONDARY).color(color::INK));
+                ui.label(RichText::new(format!("{} {n} fonts? {undo} restores them.", if on { "Turn on" } else { "Turn off" })).size(theme::size::SECONDARY).color(color::ink()));
                 if widgets::primary_button(ui, if on { "Turn on" } else { "Turn off" }).clicked() {
                     self.bulk_in(shown, on, &key, &store);
                 }
@@ -874,14 +879,14 @@ impl FontApp {
                 }
             }
             if let Some(note) = &self.bulk_note {
-                let label = egui::Label::new(RichText::new(note).size(theme::size::SECONDARY).color(color::INK_MUTED)).sense(egui::Sense::click());
+                let label = egui::Label::new(RichText::new(note).size(theme::size::SECONDARY).color(color::ink_muted())).sense(egui::Sense::click());
                 if ui.add(label).on_hover_text("Click to dismiss").clicked() {
                     self.bulk_note = None;
                 }
             }
         });
         if let Some(n) = self.notice.clone() {
-            let label = egui::Label::new(RichText::new(n).size(theme::size::SECONDARY).color(color::DANGER)).sense(egui::Sense::click());
+            let label = egui::Label::new(RichText::new(n).size(theme::size::SECONDARY).color(color::danger())).sense(egui::Sense::click());
             if ui.add(label).on_hover_text("Click to dismiss").clicked() {
                 self.notice = None;
             }
@@ -902,7 +907,7 @@ impl FontApp {
     fn filter_notice(&mut self, ui: &mut egui::Ui, need: u16) {
         ui.horizontal(|ui| {
             let names = crate::samples::script_names(need);
-            ui.label(RichText::new(format!("Showing fonts that support {names}")).size(theme::size::SECONDARY).color(color::INK_DIM));
+            ui.label(RichText::new(format!("Showing fonts that support {names}")).size(theme::size::SECONDARY).color(color::ink_dim()));
             if widgets::link(ui, "Show all fonts").clicked() {
                 self.text.clear();
             }
@@ -969,7 +974,7 @@ impl FontApp {
         let row_h = self.size * 1.35 + 34.0;
         let need = self.text_need();
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(color::PAPER).inner_margin(egui::Margin::symmetric(theme::space::XL as i8, 8)))
+            .frame(egui::Frame::NONE.fill(color::paper()).inner_margin(egui::Margin::symmetric(theme::space::XL as i8, 8)))
             .show(ui, |ui| {
                 if need != 0 {
                     self.filter_notice(ui, need);
@@ -977,7 +982,7 @@ impl FontApp {
                 if visible.is_empty() {
                     ui.centered_and_justified(|ui| {
                         let text = self.empty_text();
-                        ui.label(RichText::new(text).size(theme::size::BODY).color(color::INK_MUTED));
+                        ui.label(RichText::new(text).size(theme::size::BODY).color(color::ink_muted()));
                     });
                     return;
                 }
@@ -1003,18 +1008,18 @@ impl FontApp {
         if selected || resp.hovered() {
             let inner = rect.shrink2(egui::vec2(0.0, 2.0));
             if selected {
-                painter.rect(inner, theme::radius::CONTROL, color::SELECTED, egui::Stroke::new(1.0, color::CANVAS_LINE), egui::StrokeKind::Inside);
+                painter.rect(inner, theme::radius::CONTROL, color::selected(), egui::Stroke::new(1.0, color::canvas_line()), egui::StrokeKind::Inside);
             } else {
-                painter.rect_filled(inner, theme::radius::CONTROL, color::CANVAS_HOVER);
+                painter.rect_filled(inner, theme::radius::CONTROL, color::canvas_hover());
             }
         }
-        let drawn = family.map(|f| pick_font(ui.ctx(), f, &sample, self.size, color::INK));
+        let drawn = family.map(|f| pick_font(ui.ctx(), f, &sample, self.size, color::ink()));
         let lacks = drawn.as_ref().is_some_and(|d| !d.has_all);
         let mut meta = format!("{name}   ·   {styles} style{}", if styles == 1 { "" } else { "s" });
         if lacks {
             meta.push_str("   ·   no glyphs for this text");
         }
-        painter.text(rect.left_top() + egui::vec2(8.0, 8.0), egui::Align2::LEFT_TOP, meta, FontId::proportional(theme::size::SECONDARY), color::INK_DIM);
+        painter.text(rect.left_top() + egui::vec2(8.0, 8.0), egui::Align2::LEFT_TOP, meta, FontId::proportional(theme::size::SECONDARY), color::ink_dim());
         let toggled = Self::quick_switch(
             ui,
             resp.id.with("switch"),
@@ -1028,7 +1033,7 @@ impl FontApp {
                 painter.text(pos, egui::Align2::LEFT_TOP, sample, d.font, d.color);
             }
             None => {
-                painter.text(pos, egui::Align2::LEFT_TOP, sample, FontId::proportional(self.size), color::CANVAS_LINE);
+                painter.text(pos, egui::Align2::LEFT_TOP, sample, FontId::proportional(self.size), color::canvas_line());
             }
         }
         if toggled {
@@ -1055,12 +1060,12 @@ impl FontApp {
     fn grid(&mut self, ui: &mut egui::Ui) {
         let visible = self.visible();
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(color::PAPER).inner_margin(egui::Margin::symmetric(theme::space::XL as i8, 8)))
+            .frame(egui::Frame::NONE.fill(color::paper()).inner_margin(egui::Margin::symmetric(theme::space::XL as i8, 8)))
             .show(ui, |ui| {
                 if visible.is_empty() {
                     ui.centered_and_justified(|ui| {
                         let text = self.empty_text();
-                        ui.label(RichText::new(text).size(theme::size::BODY).color(color::INK_MUTED));
+                        ui.label(RichText::new(text).size(theme::size::BODY).color(color::ink_muted()));
                     });
                     return;
                 }
@@ -1093,8 +1098,9 @@ impl FontApp {
             });
     }
 
-    /// One card: the script glyph in the family's own face, its style count, the On dot and the
-    /// name underneath. A click opens the same details as a list row.
+    /// One card: the preview text (or the script glyph when the box is empty) in the family's own
+    /// face, its style count, the On dot and the name underneath. A click opens the same details
+    /// as a list row.
     fn card(&mut self, ui: &mut egui::Ui, i: usize, card: egui::Rect) {
         let fam = &self.families[i];
         let face = fam.main_face().clone();
@@ -1110,20 +1116,47 @@ impl FontApp {
         let resp = ui.interact(card.union(name_rect), ui.scope_id().with(("grid card", i)), egui::Sense::click());
         let painter = ui.painter_at(card.union(name_rect));
         let fill = if selected {
-            color::SELECTED
+            color::selected()
         } else if resp.hovered() {
-            color::CANVAS_HOVER
+            color::canvas_hover()
         } else {
-            color::CARD
+            color::card()
         };
-        painter.rect(card, theme::radius::CARD, fill, egui::Stroke::new(1.0, color::CANVAS_LINE), egui::StrokeKind::Inside);
+        painter.rect(card, theme::radius::CARD, fill, egui::Stroke::new(1.0, color::canvas_line()), egui::StrokeKind::Inside);
         const GLYPH_SIZE: f32 = 44.0;
-        match family.map(|f| pick_font(ui.ctx(), f, glyph, GLYPH_SIZE, color::INK)) {
-            Some(d) => {
-                painter.text(card.center(), egui::Align2::CENTER_CENTER, glyph, d.font, d.color);
+        // The switch sits top-right; start the text below its expanded click target.
+        const TEXT_TOP: f32 = 32.0;
+        // Keep the footer line ("2 styles") clear of the wrapped preview.
+        let footer_top = card.bottom() - theme::space::S - theme::size::META - theme::space::XS;
+        let text_rect = egui::Rect::from_min_max(
+            egui::pos2(card.left() + theme::space::S, card.top() + TEXT_TOP),
+            egui::pos2(card.right() - theme::space::S, footer_top),
+        );
+        if let Some(text) = card_preview(&self.text) {
+            let size = self.size.min(36.0);
+            let (font, color) = match &family {
+                Some(f) => {
+                    let d = pick_font(ui.ctx(), f.clone(), text, size, color::ink());
+                    (d.font, d.color)
+                }
+                None => (FontId::proportional(size), color::canvas_line()),
+            };
+            let galley = ui.painter().layout(text.to_owned(), font, color, text_rect.width());
+            // Cut after the last whole line that fits, so a tall face never shows half a line.
+            let fits = galley.rows.iter().map(|r| r.rect().bottom()).take_while(|b| *b <= text_rect.height() + theme::space::XS).last();
+            let mut clip = text_rect;
+            if let Some(height) = fits {
+                clip.set_height(height);
             }
-            None => {
-                painter.text(card.center(), egui::Align2::CENTER_CENTER, glyph, FontId::proportional(GLYPH_SIZE), color::CANVAS_LINE);
+            ui.painter().with_clip_rect(clip).galley(text_rect.left_top(), galley, color);
+        } else {
+            match family.map(|f| pick_font(ui.ctx(), f, glyph, GLYPH_SIZE, color::ink())) {
+                Some(d) => {
+                    painter.text(card.center(), egui::Align2::CENTER_CENTER, glyph, d.font, d.color);
+                }
+                None => {
+                    painter.text(card.center(), egui::Align2::CENTER_CENTER, glyph, FontId::proportional(GLYPH_SIZE), color::canvas_line());
+                }
             }
         }
         painter.text(
@@ -1131,10 +1164,10 @@ impl FontApp {
             egui::Align2::LEFT_BOTTOM,
             format!("{styles} style{}", if styles == 1 { "" } else { "s" }),
             FontId::proportional(theme::size::META),
-            color::INK_MUTED,
+            color::ink_muted(),
         );
         let galley = name_galley(ui.ctx(), &name);
-        painter.galley(name_rect.left_top(), galley, color::INK_DIM);
+        painter.galley(name_rect.left_top(), galley, color::ink_dim());
         // Off switches only show on hover or selection, so a page of cards stays calm.
         let toggled = (on || selected || ui.rect_contains_pointer(card))
             && Self::quick_switch(
@@ -1173,20 +1206,20 @@ impl FontApp {
             .default_size(420.0)
             .max_size(ui.available_width() * 0.6)
             .resizable(true)
-            .frame(egui::Frame::NONE.fill(color::CARD).inner_margin(egui::Margin::same(16)))
+            .frame(egui::Frame::NONE.fill(color::card()).inner_margin(egui::Margin::same(16)))
             .show(ui, |ui| {
-                ui.visuals_mut().override_text_color = Some(color::INK);
-                ui.visuals_mut().selection.bg_fill = color::SELECTED;
-                ui.visuals_mut().selection.stroke.color = color::INK;
+                ui.visuals_mut().override_text_color = Some(color::ink());
+                ui.visuals_mut().selection.bg_fill = color::selected();
+                ui.visuals_mut().selection.stroke.color = color::ink();
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(&name).size(theme::size::DETAIL).color(color::INK));
+                    ui.label(RichText::new(&name).size(theme::size::DETAIL).color(color::ink()));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if widgets::paper_button(ui, "×").on_hover_text("Close").clicked() {
                             self.selected = None;
                         }
                     });
                 });
-                ui.label(RichText::new(faces[0].path.display().to_string()).font(FontId::new(theme::size::META, theme::mono())).color(color::INK_MUTED));
+                ui.label(RichText::new(faces[0].path.display().to_string()).font(FontId::new(theme::size::META, theme::mono())).color(color::ink_muted()));
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     let text = match (can, on) {
@@ -1199,27 +1232,27 @@ impl FontApp {
                         let resp = if on { widgets::paper_button(ui, text) } else { widgets::primary_button(ui, text) };
                         clicked = resp.clicked();
                     } else {
-                        ui.label(RichText::new(text).size(theme::size::SECONDARY).color(color::INK_DIM))
+                        ui.label(RichText::new(text).size(theme::size::SECONDARY).color(color::ink_dim()))
                             .on_hover_text(lock.unwrap_or_default());
                     }
                     if on && can {
-                        ui.label(RichText::new("On for all apps").size(theme::size::SECONDARY).color(color::COBALT));
+                        ui.label(RichText::new("On for all apps").size(theme::size::SECONDARY).color(color::accent()));
                     } else if saved_off {
-                        ui.label(RichText::new("Off. Turn on restores it as it was.").size(theme::size::SECONDARY).color(color::INK_MUTED));
+                        ui.label(RichText::new("Off. Turn on restores it as it was.").size(theme::size::SECONDARY).color(color::ink_muted()));
                     }
                 });
                 if by_fontbase && can {
-                    ui.label(RichText::new("FontBase may still show this font as on until you open it there.").size(11.0).color(color::INK_MUTED));
+                    ui.label(RichText::new("FontBase may still show this font as on until you open it there.").size(11.0).color(color::ink_muted()));
                 }
                 if !shares.is_empty() && can {
                     ui.label(
                         RichText::new(format!("Also in this file: {}. They turn on and off together.", shares.join(", ")))
                             .size(11.0)
-                            .color(color::INK_MUTED),
+                            .color(color::ink_muted()),
                     );
                 }
                 if let Some(n) = &self.notice {
-                    let notice = egui::Label::new(RichText::new(n).size(12.0).color(color::DANGER))
+                    let notice = egui::Label::new(RichText::new(n).size(12.0).color(color::danger()))
                         .sense(egui::Sense::click());
                     if ui.add(notice).on_hover_text("Click to dismiss").clicked() {
                         self.notice = None;
@@ -1230,7 +1263,7 @@ impl FontApp {
                     for (k, face) in faces.iter().enumerate() {
                         let fam = self.loader.family(face);
                         let label = RichText::new(&face.style).size(22.0);
-                        let label = match fam { Some(f) => label.family(f), None => label.color(color::CANVAS_LINE) };
+                        let label = match fam { Some(f) => label.family(f), None => label.color(color::canvas_line()) };
                         if ui.selectable_label(self.selected_face == k, label).clicked() {
                             self.selected_face = k;
                         }
@@ -1241,8 +1274,8 @@ impl FontApp {
                     let sample = self.sample(face);
                     if let Some(f) = self.loader.family(face) {
                         for size in WATERFALL {
-                            let d = pick_font(ui.ctx(), f.clone(), &sample, size, color::INK);
-                            ui.label(RichText::new(format!("{size} px")).font(FontId::new(theme::size::META, theme::mono())).color(color::INK_MUTED));
+                            let d = pick_font(ui.ctx(), f.clone(), &sample, size, color::ink());
+                            ui.label(RichText::new(format!("{size} px")).font(FontId::new(theme::size::META, theme::mono())).color(color::ink_muted()));
                             ui.add(egui::Label::new(RichText::new(&sample).font(d.font).color(d.color)).wrap());
                         }
                     }
@@ -1303,6 +1336,14 @@ mod tests {
                 frames: 0,
             }
         }
+    }
+
+    #[test]
+    fn card_preview_ignores_blank_text() {
+        assert_eq!(card_preview(""), None);
+        assert_eq!(card_preview("   \n\t"), None);
+        assert_eq!(card_preview("Hello"), Some("Hello"));
+        assert_eq!(card_preview("  Hello  "), Some("Hello"));
     }
 
     #[test]

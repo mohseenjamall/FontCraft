@@ -1,9 +1,60 @@
 //! Design tokens. The only file that builds colors from raw RGB.
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use eframe::egui::{self, Color32};
 
+const fn hex(r: u8, g: u8, b: u8) -> Color32 { Color32::from_rgb(r, g, b) }
+
+/// The working-surface colours for one theme. `LIGHT` is today's look, unchanged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Palette {
+    pub paper: Color32,
+    pub card: Color32,
+    pub selected: Color32,
+    pub canvas_hover: Color32,
+    pub canvas_line: Color32,
+    pub ink: Color32,
+    pub ink_dim: Color32,
+    pub ink_muted: Color32,
+    pub accent: Color32,
+    pub danger: Color32,
+}
+
+impl Palette {
+    pub const LIGHT: Self = Self {
+        paper: hex(0xF7, 0xF5, 0xF0),
+        card: hex(0xFF, 0xFF, 0xFF),
+        selected: hex(0xE4, 0xEA, 0xFB),
+        canvas_hover: hex(0xEF, 0xEC, 0xE5),
+        canvas_line: hex(0xE3, 0xDF, 0xD6),
+        ink: hex(0x1B, 0x1C, 0x1F),
+        ink_dim: hex(0x5B, 0x5F, 0x66),
+        ink_muted: hex(0x6C, 0x70, 0x77),
+        accent: hex(0x1A, 0x4A, 0xC4),
+        danger: hex(0xB4, 0x23, 0x18),
+    };
+    pub const DARK: Self = Self {
+        paper: hex(0x14, 0x16, 0x1A),
+        card: hex(0x1C, 0x1F, 0x26),
+        selected: hex(0x22, 0x30, 0x5A),
+        canvas_hover: hex(0x1F, 0x23, 0x2C),
+        canvas_line: hex(0x2A, 0x2D, 0x33),
+        ink: hex(0xE8, 0xEA, 0xEE),
+        ink_dim: hex(0xA3, 0xA8, 0xB1),
+        ink_muted: hex(0x8A, 0x90, 0x9A),
+        accent: hex(0x8C, 0xA0, 0xFF),
+        danger: hex(0xF0, 0x78, 0x6C),
+    };
+}
+
+/// Set from the OS theme once per frame; read by the colour accessors.
+static DARK_THEME: AtomicBool = AtomicBool::new(false);
+
 pub mod color {
-    use super::Color32;
-    const fn hex(r: u8, g: u8, b: u8) -> Color32 { Color32::from_rgb(r, g, b) }
+    use std::sync::atomic::Ordering;
+
+    use super::{Color32, DARK_THEME, Palette, hex};
+
     pub const HEADER: Color32 = hex(0x10, 0x12, 0x16);
     pub const SIDEBAR: Color32 = hex(0x15, 0x17, 0x1B);
     pub const CHROME_RAISED: Color32 = hex(0x1F, 0x23, 0x30);
@@ -13,20 +64,31 @@ pub mod color {
     pub const CHROME_TEXT_DIM: Color32 = hex(0xA3, 0xA8, 0xB1);
     pub const CHROME_TEXT_MUTED: Color32 = hex(0x7B, 0x81, 0x8B);
     pub const ACCENT_ON_DARK: Color32 = hex(0x6A, 0x85, 0xFF);
-    pub const PAPER: Color32 = hex(0xF7, 0xF5, 0xF0);
-    pub const CARD: Color32 = hex(0xFF, 0xFF, 0xFF);
-    pub const SELECTED: Color32 = hex(0xE4, 0xEA, 0xFB);
-    pub const CANVAS_HOVER: Color32 = hex(0xEF, 0xEC, 0xE5);
-    pub const CANVAS_LINE: Color32 = hex(0xE3, 0xDF, 0xD6);
-    pub const INK: Color32 = hex(0x1B, 0x1C, 0x1F);
-    pub const INK_DIM: Color32 = hex(0x5B, 0x5F, 0x66);
-    pub const INK_MUTED: Color32 = hex(0x6C, 0x70, 0x77);
     pub const COBALT: Color32 = hex(0x1A, 0x4A, 0xC4);
     pub const COBALT_HOVER: Color32 = hex(0x24, 0x57, 0xD6);
     pub const COBALT_PRESSED: Color32 = hex(0x17, 0x3F, 0xA8);
-    pub const DANGER: Color32 = hex(0xB4, 0x23, 0x18);
     #[allow(dead_code)] // part of the token set; no success state in the UI yet
     pub const SUCCESS: Color32 = hex(0x2F, 0x7D, 0x4F);
+
+    fn palette() -> &'static Palette {
+        if DARK_THEME.load(Ordering::Relaxed) { &Palette::DARK } else { &Palette::LIGHT }
+    }
+
+    pub fn paper() -> Color32 { palette().paper }
+    pub fn card() -> Color32 { palette().card }
+    pub fn selected() -> Color32 { palette().selected }
+    pub fn canvas_hover() -> Color32 { palette().canvas_hover }
+    pub fn canvas_line() -> Color32 { palette().canvas_line }
+    pub fn ink() -> Color32 { palette().ink }
+    pub fn ink_dim() -> Color32 { palette().ink_dim }
+    pub fn ink_muted() -> Color32 { palette().ink_muted }
+    pub fn accent() -> Color32 { palette().accent }
+    pub fn danger() -> Color32 { palette().danger }
+
+    /// The switch's on fill when hovered: today's cobalt hover in light, the accent in dark.
+    pub fn accent_hover() -> Color32 {
+        if DARK_THEME.load(Ordering::Relaxed) { Palette::DARK.accent } else { COBALT_HOVER }
+    }
 }
 
 pub mod space {
@@ -83,14 +145,20 @@ pub fn mono() -> egui::FontFamily {
     egui::FontFamily::Name("ui-mono".into())
 }
 
+/// Reads the OS theme into the flag; call once at the top of each frame.
+pub fn sync(ctx: &egui::Context) {
+    DARK_THEME.store(ctx.theme() == egui::Theme::Dark, Ordering::Relaxed);
+}
+
 /// Registers the UI faces and applies the design system. Call once, at startup.
 pub fn apply(ctx: &egui::Context) {
     register_fonts(ctx);
     ctx.all_styles_mut(|style| {
         style.text_styles = text_styles();
         style.spacing = spacing();
-        style.visuals = paper_visuals();
     });
+    ctx.style_mut_of(egui::Theme::Light, |style| style.visuals = paper_visuals(&Palette::LIGHT, false));
+    ctx.style_mut_of(egui::Theme::Dark, |style| style.visuals = paper_visuals(&Palette::DARK, true));
 }
 
 fn register_fonts(ctx: &egui::Context) {
@@ -147,21 +215,22 @@ fn widgets(base: Color32, fill: Color32, hover: Color32, pressed: Color32, line:
     w
 }
 
-fn paper_visuals() -> egui::Visuals {
-    let mut v = egui::Visuals::light();
-    v.override_text_color = Some(color::INK);
-    v.panel_fill = color::PAPER;
-    v.window_fill = color::CARD;
-    v.faint_bg_color = color::CANVAS_HOVER;
-    v.extreme_bg_color = color::CARD;
-    v.code_bg_color = color::CANVAS_HOVER;
-    v.window_stroke = egui::Stroke::new(1.0, color::CANVAS_LINE);
+fn paper_visuals(p: &Palette, dark: bool) -> egui::Visuals {
+    let mut v = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
+    v.override_text_color = Some(p.ink);
+    v.panel_fill = p.paper;
+    v.window_fill = p.card;
+    v.faint_bg_color = p.canvas_hover;
+    v.extreme_bg_color = p.card;
+    v.code_bg_color = p.canvas_hover;
+    v.window_stroke = egui::Stroke::new(1.0, p.canvas_line);
+    // Selection and primary buttons keep the cobalt fill with white text in both themes.
     v.selection.bg_fill = color::COBALT;
     v.selection.stroke = egui::Stroke::new(1.0, Color32::WHITE);
-    v.hyperlink_color = color::COBALT;
+    v.hyperlink_color = p.accent;
     v.window_shadow = egui::Shadow::NONE;
     v.popup_shadow = egui::Shadow::NONE;
-    v.widgets = widgets(color::PAPER, color::CARD, color::CANVAS_HOVER, color::SELECTED, color::CANVAS_LINE, color::INK);
+    v.widgets = widgets(p.paper, p.card, p.canvas_hover, p.selected, p.canvas_line, p.ink);
     v
 }
 
@@ -190,18 +259,71 @@ mod tests {
     use eframe::egui::Color32;
 
     #[test] fn contrast_of_black_on_white_is_21() { assert!((contrast(Color32::BLACK, Color32::WHITE) - 21.0).abs() < 0.01); }
+    #[test] fn light_palette_keeps_todays_values() {
+        let p = Palette::LIGHT;
+        assert_eq!(p.paper, Color32::from_rgb(0xF7, 0xF5, 0xF0));
+        assert_eq!(p.card, Color32::from_rgb(0xFF, 0xFF, 0xFF));
+        assert_eq!(p.selected, Color32::from_rgb(0xE4, 0xEA, 0xFB));
+        assert_eq!(p.canvas_hover, Color32::from_rgb(0xEF, 0xEC, 0xE5));
+        assert_eq!(p.canvas_line, Color32::from_rgb(0xE3, 0xDF, 0xD6));
+        assert_eq!(p.ink, Color32::from_rgb(0x1B, 0x1C, 0x1F));
+        assert_eq!(p.ink_dim, Color32::from_rgb(0x5B, 0x5F, 0x66));
+        assert_eq!(p.ink_muted, Color32::from_rgb(0x6C, 0x70, 0x77));
+        assert_eq!(p.accent, color::COBALT);
+        assert_eq!(p.danger, Color32::from_rgb(0xB4, 0x23, 0x18));
+    }
+    #[test] fn dark_palette_differs_from_light() {
+        let (l, d) = (Palette::LIGHT, Palette::DARK);
+        assert_ne!(l.paper, d.paper);
+        assert_ne!(l.card, d.card);
+        assert_ne!(l.selected, d.selected);
+        assert_ne!(l.canvas_hover, d.canvas_hover);
+        assert_ne!(l.canvas_line, d.canvas_line);
+        assert_ne!(l.ink, d.ink);
+        assert_ne!(l.ink_dim, d.ink_dim);
+        assert_ne!(l.ink_muted, d.ink_muted);
+        assert_ne!(l.accent, d.accent);
+        assert_ne!(l.danger, d.danger);
+    }
+    #[test] fn accessors_follow_the_dark_flag() {
+        let was = DARK_THEME.swap(true, Ordering::SeqCst);
+        assert_eq!(color::paper(), Palette::DARK.paper);
+        assert_eq!(color::card(), Palette::DARK.card);
+        assert_eq!(color::selected(), Palette::DARK.selected);
+        assert_eq!(color::canvas_hover(), Palette::DARK.canvas_hover);
+        assert_eq!(color::canvas_line(), Palette::DARK.canvas_line);
+        assert_eq!(color::ink(), Palette::DARK.ink);
+        assert_eq!(color::ink_dim(), Palette::DARK.ink_dim);
+        assert_eq!(color::ink_muted(), Palette::DARK.ink_muted);
+        assert_eq!(color::accent(), Palette::DARK.accent);
+        assert_eq!(color::danger(), Palette::DARK.danger);
+        DARK_THEME.store(false, Ordering::SeqCst);
+        assert_eq!(color::paper(), Palette::LIGHT.paper);
+        assert_eq!(color::accent(), Palette::LIGHT.accent);
+        DARK_THEME.store(was, Ordering::SeqCst);
+    }
     #[test] fn text_roles_reach_4_5_on_their_surface() {
         use color::*;
+        for p in [Palette::LIGHT, Palette::DARK] {
+            for (fg, bg) in [(p.ink, p.paper), (p.ink_dim, p.paper), (p.ink_muted, p.paper),
+                (p.ink_muted, p.card), (p.accent, p.paper), (p.accent, p.selected),
+                (p.ink, p.selected), (p.danger, p.card)] {
+                assert!(contrast(fg, bg) >= 4.5, "{fg:?} on {bg:?} = {}", contrast(fg, bg));
+            }
+        }
+        // Chrome and primary-button pairs do not change with the theme.
         for (fg, bg) in [(CHROME_TEXT, SIDEBAR), (CHROME_TEXT, HEADER), (CHROME_TEXT_DIM, SIDEBAR),
-            (CHROME_TEXT_MUTED, SIDEBAR), (ACCENT_ON_DARK, SIDEBAR), (INK, PAPER), (INK_DIM, PAPER),
-            (INK_MUTED, PAPER), (INK_MUTED, CARD), (COBALT, PAPER), (Color32::WHITE, COBALT),
-            (Color32::WHITE, COBALT_HOVER), (INK, SELECTED), (DANGER, CARD)] {
+            (CHROME_TEXT_MUTED, SIDEBAR), (ACCENT_ON_DARK, SIDEBAR), (Color32::WHITE, COBALT),
+            (Color32::WHITE, COBALT_HOVER)] {
             assert!(contrast(fg, bg) >= 4.5, "{fg:?} on {bg:?} = {}", contrast(fg, bg));
         }
     }
     #[test] fn hairlines_are_visible_but_quiet() {
         use color::*;
-        assert!(contrast(CHROME_LINE, SIDEBAR) >= 1.2 && contrast(CANVAS_LINE, PAPER) >= 1.1);
+        assert!(contrast(CHROME_LINE, SIDEBAR) >= 1.2);
+        for p in [Palette::LIGHT, Palette::DARK] {
+            assert!(contrast(p.canvas_line, p.paper) >= 1.1, "{:?} on {:?} = {}", p.canvas_line, p.paper, contrast(p.canvas_line, p.paper));
+        }
     }
     #[test] fn apply_sets_the_text_scale() {
         let ctx = egui::Context::default();
@@ -210,6 +332,17 @@ mod tests {
         assert_eq!(s.text_styles[&egui::TextStyle::Body].size, size::BODY);
         assert_eq!(s.text_styles[&egui::TextStyle::Heading].size, size::DETAIL);
         assert_eq!(s.text_styles[&egui::TextStyle::Small].size, size::META);
+    }
+    #[test] fn apply_sets_paper_visuals_for_both_themes() {
+        let ctx = egui::Context::default();
+        apply(&ctx);
+        let light = ctx.style_of(egui::Theme::Light);
+        let dark = ctx.style_of(egui::Theme::Dark);
+        assert_eq!(light.visuals.panel_fill, Palette::LIGHT.paper);
+        assert_eq!(light.visuals.override_text_color, Some(Palette::LIGHT.ink));
+        assert_eq!(dark.visuals.panel_fill, Palette::DARK.paper);
+        assert_eq!(dark.visuals.override_text_color, Some(Palette::DARK.ink));
+        assert_eq!(dark.visuals.widgets.noninteractive.bg_fill, Palette::DARK.paper);
     }
     #[test] fn arabic_still_reaches_a_fallback_font() {
         // only meaningful where the OS has an Arabic font to borrow

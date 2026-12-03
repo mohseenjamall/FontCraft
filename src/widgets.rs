@@ -42,13 +42,13 @@ pub fn ghost_button(ui: &mut egui::Ui, label: &str) -> Response {
 
 /// The ghost button for the light canvas (details panel); muted text when the ui is disabled.
 pub fn paper_button(ui: &mut egui::Ui, label: &str) -> Response {
-    let text = if ui.is_enabled() { color::INK } else { color::INK_MUTED };
-    button(ui, label, Color32::TRANSPARENT, color::CANVAS_HOVER, color::SELECTED, Stroke::new(1.0, color::CANVAS_LINE), text)
+    let text = if ui.is_enabled() { color::ink() } else { color::ink_muted() };
+    button(ui, label, Color32::TRANSPARENT, color::canvas_hover(), color::selected(), Stroke::new(1.0, color::canvas_line()), text)
 }
 
 /// Small heading above a group on the light canvas (the waterfall list).
 pub fn paper_section_label(ui: &mut egui::Ui, text: &str) {
-    ui.label(RichText::new(text).font(FontId::new(size::BODY, theme::medium())).color(color::INK_DIM));
+    ui.label(RichText::new(text).font(FontId::new(size::BODY, theme::medium())).color(color::ink_dim()));
 }
 
 /// Shared drawing for the button kinds, so all keep the same metrics.
@@ -119,7 +119,7 @@ pub fn segmented(ui: &mut egui::Ui, labels: &[&str], selected: usize) -> Option<
 
 /// Text that acts as a link: cobalt, underlined, pointing hand.
 pub fn link(ui: &mut egui::Ui, text: &str) -> Response {
-    let label = egui::Label::new(RichText::new(text).size(size::SECONDARY).color(color::COBALT).underline()).sense(egui::Sense::click());
+    let label = egui::Label::new(RichText::new(text).size(size::SECONDARY).color(color::accent()).underline()).sense(egui::Sense::click());
     ui.add(label).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -186,13 +186,13 @@ pub fn switch(ui: &mut egui::Ui, id: egui::Id, right_center: egui::Pos2, on: boo
     let knob_x = if on { rect.right() - round } else { rect.left() + round };
     let painter = ui.painter();
     if on {
-        let fill = if response.hovered() { color::COBALT_HOVER } else { color::COBALT };
+        let fill = if response.hovered() { color::accent_hover() } else { color::accent() };
         painter.rect_filled(rect, round, fill);
-        painter.circle_filled(egui::pos2(knob_x, rect.center().y), round - 3.0, Color32::WHITE);
+        painter.circle_filled(egui::pos2(knob_x, rect.center().y), round - 3.0, color::card());
     } else {
-        let fill = if response.hovered() { color::CANVAS_HOVER } else { Color32::TRANSPARENT };
-        painter.rect(rect, round, fill, Stroke::new(1.0, color::INK_MUTED), egui::StrokeKind::Inside);
-        painter.circle_filled(egui::pos2(knob_x, rect.center().y), round - 4.5, color::INK_MUTED);
+        let fill = if response.hovered() { color::canvas_hover() } else { Color32::TRANSPARENT };
+        painter.rect(rect, round, fill, Stroke::new(1.0, color::ink_muted()), egui::StrokeKind::Inside);
+        painter.circle_filled(egui::pos2(knob_x, rect.center().y), round - 4.5, color::ink_muted());
     }
     response
 }
@@ -200,8 +200,8 @@ pub fn switch(ui: &mut egui::Ui, id: egui::Id, right_center: egui::Pos2, on: boo
 /// "Locked" in muted text, right-aligned at `right_center`, with the reason on hover (a font
 /// the system owns has no switch).
 pub fn locked(ui: &mut egui::Ui, id: egui::Id, right_center: egui::Pos2, reason: &str) {
-    let galley = ui.painter().layout_no_wrap("Locked".to_owned(), FontId::proportional(size::META), color::INK_MUTED);
+    let galley = ui.painter().layout_no_wrap("Locked".to_owned(), FontId::proportional(size::META), color::ink_muted());
     let rect = egui::Rect::from_min_size(egui::pos2(right_center.x - galley.size().x, right_center.y - galley.size().y / 2.0), galley.size());
-    ui.painter().galley(rect.min, galley, color::INK_MUTED);
+    ui.painter().galley(rect.min, galley, color::ink_muted());
     ui.interact(rect.expand(4.0), id, egui::Sense::hover()).on_hover_text(reason);
 }
