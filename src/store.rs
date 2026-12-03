@@ -12,6 +12,10 @@ fn file() -> Option<PathBuf> {
     dir().map(|d| d.join("folders.txt"))
 }
 
+fn files_file() -> Option<PathBuf> {
+    dir().map(|d| d.join("files.txt"))
+}
+
 /// Where turned-off fonts are recorded: on Windows their saved registry values (see `disabled.rs`),
 /// on Linux FontCraft's fontconfig reject file (see `activate_unix.rs`); unused on macOS.
 pub fn disabled_list() -> PathBuf {
@@ -42,6 +46,45 @@ pub fn save_folders(folders: &[PathBuf]) {
     let saved = f.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::write(&f, text));
     if let Err(e) = saved {
         eprintln!("could not remember folders in {}: {e}", f.display());
+    }
+}
+
+/// Where the added font files are saved; empty when there is no per-user folder.
+pub fn files_path() -> PathBuf {
+    files_file().unwrap_or_default()
+}
+
+/// The font files saved at `path`, one per line; paths that no longer exist are skipped.
+pub fn read_files(path: &Path) -> Vec<PathBuf> {
+    std::fs::read_to_string(path)
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
+        .collect()
+}
+
+/// Writes `files` to `path`, one per line, creating its folder when needed.
+pub fn write_files(path: &Path, files: &[PathBuf]) {
+    let text: String = files.iter().map(|p| format!("{}\n", p.display())).collect();
+    let saved = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::write(path, text));
+    if let Err(e) = saved {
+        eprintln!("could not remember files in {}: {e}", path.display());
+    }
+}
+
+/// The individually added font files saved from last run.
+pub fn load_files() -> Vec<PathBuf> {
+    files_file().map_or_else(Vec::new, |f| read_files(&f))
+}
+
+/// Remembers the individually added font files for the next run.
+#[allow(dead_code)] // the app saves to `added_store` so tests can use a temp path
+pub fn save_files(files: &[PathBuf]) {
+    if let Some(f) = files_file() {
+        write_files(&f, files);
     }
 }
 
@@ -112,6 +155,25 @@ mod tests {
         std::fs::write(&path, " 
 ").unwrap();
         assert_eq!(read_seen(&path), None, "an empty file is none");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn added_files_roundtrip_and_missing_ones_are_skipped() {
+        let dir = std::env::temp_dir().join(format!("fontcraft_files_{}", std::process::id()));
+        let path = dir.join("files.txt");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let plain = dir.join("one.ttf");
+        let arabic = dir.join("خط عربي.OTF");
+        std::fs::write(&plain, b"x").unwrap();
+        std::fs::write(&arabic, b"x").unwrap();
+        assert!(read_files(&path).is_empty(), "a missing file is empty");
+        write_files(&path, &[plain.clone(), arabic.clone()]);
+        assert_eq!(read_files(&path), vec![plain.clone(), arabic]);
+        let gone = dir.join("gone.ttf");
+        write_files(&path, &[plain.clone(), gone]);
+        assert_eq!(read_files(&path), vec![plain]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

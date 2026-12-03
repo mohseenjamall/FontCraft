@@ -29,6 +29,11 @@ impl Face {
 
 const EXTENSIONS: [&str; 4] = ["ttf", "otf", "ttc", "otc"];
 
+/// True when the path has a font extension, ignoring case.
+pub fn is_font_file(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+}
+
 /// Walks every folder (recursively) and sends each face it can read.
 /// Files are split across threads because reading big CJK fonts dominates the time.
 pub fn scan(folders: Vec<(usize, PathBuf)>, tx: Sender<Face>) {
@@ -81,11 +86,7 @@ fn walk(dir: &Path, source: usize, out: &mut Vec<(usize, PathBuf)>, seen: &mut H
             if path != skip {
                 walk(&path, source, out, seen, skip);
             }
-        } else if path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
-        {
+        } else if is_font_file(&path) {
             out.push((source, path));
         }
     }
@@ -171,6 +172,16 @@ mod tests {
         let (_, dir) = system_folders().into_iter().next().expect("windows fonts folder");
         let faces = faces_in_file(&dir.join("arial.ttf"), 0);
         assert!(faces.iter().any(|f| f.family == "Arial" && f.weight == 400 && !f.italic));
+    }
+
+    #[test]
+    fn recognises_font_extensions_ignoring_case() {
+        for path in ["a.ttf", "b.OTF", "c.ttc", "d.Otc", "خط.ttf"] {
+            assert!(is_font_file(Path::new(path)), "{path}");
+        }
+        for path in ["a.txt", "font", "font.ttf.bak", "خط"] {
+            assert!(!is_font_file(Path::new(path)), "{path}");
+        }
     }
 
     #[test]

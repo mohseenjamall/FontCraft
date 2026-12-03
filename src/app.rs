@@ -55,7 +55,7 @@ impl Family {
     }
 
     /// The distinct font files behind this family, sorted. A .ttc can hold other families too.
-    fn files(&self) -> Vec<PathBuf> {
+    pub(crate) fn files(&self) -> Vec<PathBuf> {
         let mut files: Vec<PathBuf> = self.faces.iter().map(|f| f.path.clone()).collect();
         files.sort();
         files.dedup();
@@ -91,26 +91,32 @@ fn fontbase_files(store: &std::path::Path) -> HashSet<PathBuf> {
 }
 
 pub struct FontApp {
-    sources: Vec<(String, PathBuf)>,
+    pub(crate) sources: Vec<(String, PathBuf)>,
     /// Built-in sources before the person's own folders (not saved).
     fixed_sources: usize,
-    scan: Scans,
-    scan_done: bool,
-    faces: Vec<Face>,
-    families: Vec<Family>,
+    /// Index of the built-in "Added files" source.
+    pub(crate) added_source: usize,
+    /// Individually added font files, saved in `added_store`.
+    pub(crate) added_files: Vec<PathBuf>,
+    /// The file the added paths are saved in (a temp file in tests).
+    pub(crate) added_store: PathBuf,
+    pub(crate) scan: Scans,
+    pub(crate) scan_done: bool,
+    pub(crate) faces: Vec<Face>,
+    pub(crate) families: Vec<Family>,
     loader: FontLoader,
     text: String,
     size: f32,
     search: String,
-    source: Option<usize>,
+    pub(crate) source: Option<usize>,
     /// A Library or Collections filter; exclusive with `source`.
     collection: Option<Collection>,
     /// Families per [`Collection::ALL`] entry, refreshed when families or the on/off state change.
     counts: [usize; 5],
     /// Whether the families show as a list or as a grid of cards.
     view: grid::View,
-    selected: Option<String>,
-    selected_face: usize,
+    pub(crate) selected: Option<String>,
+    pub(crate) selected_face: usize,
     /// Files on for this user through the registry (installed, FontCraft or FontBase), `norm` keys.
     active: HashSet<PathBuf>,
     /// Files whose registry values FontCraft saved when turning them off, `norm` keys.
@@ -120,7 +126,7 @@ pub struct FontApp {
     /// The saved list of turned-off values.
     store: PathBuf,
     /// Last activation error, shown under the toggle until clicked away.
-    notice: Option<String>,
+    pub(crate) notice: Option<String>,
     /// A bulk run waiting for a yes (`true` = turn on) and the families it would cover.
     pending_bulk: Option<(bool, Vec<usize>)>,
     /// What the last bulk run did, shown in the bulk bar until clicked away.
@@ -150,18 +156,30 @@ impl FontApp {
         // Fonts FontBase activated from other folders (scanned file by file).
         let label = if cfg!(windows) { "From FontBase" } else { "Turned on by FontCraft" };
         sources.push((label.into(), PathBuf::new()));
+        let added_source = sources.len();
+        sources.push((crate::added::LABEL.into(), PathBuf::new()));
+        let added_files = crate::store::load_files();
         sources.extend(crate::store::load_folders().into_iter().map(|p| (folder_label(&p), p)));
-        let mut jobs: Vec<(usize, PathBuf)> =
-            sources.iter().cloned().enumerate().filter(|(i, _)| *i != activated).map(|(i, (_, p))| (i, p)).collect();
+        let mut jobs: Vec<(usize, PathBuf)> = sources
+            .iter()
+            .cloned()
+            .enumerate()
+            .filter(|(i, _)| *i != activated && *i != added_source)
+            .map(|(i, (_, p))| (i, p))
+            .collect();
         let store = crate::store::disabled_list();
         // FontBase's files and every turned-off file, so a font stays listed (and can be turned
         // back on) even when it lives outside the scanned folders.
         let saved = crate::disabled::Saved::load(&store).entries.into_iter().filter_map(|e| e.path());
         jobs.extend(scan::fontbase_activated().into_iter().chain(saved).filter(|p| p.is_file()).map(|p| (activated, p)));
+        jobs.extend(added_files.iter().cloned().map(|p| (added_source, p)));
         let mut scan = Scans::new();
         scan.start(jobs);
         Self {
-            fixed_sources: activated + 1,
+            fixed_sources: added_source + 1,
+            added_source,
+            added_files,
+            added_store: crate::store::files_path(),
             sources,
             scan,
             scan_done: false,
@@ -353,7 +371,7 @@ impl FontApp {
         self.counts
     }
 
-    fn refresh_counts(&mut self) {
+    pub(crate) fn refresh_counts(&mut self) {
         self.bulk_cache = None;
         let mut counts = [0; 5];
         for fam in &self.families {
@@ -392,6 +410,16 @@ impl FontApp {
             self.families = group(&self.faces);
             self.refresh_counts();
         }
+        if done {
+            self.prune_added();
+        }
+    }
+
+    /// Whether the notice has no other place to show (the details panel or the bulk bar).
+    fn notice_in_sidebar(&self) -> bool {
+        let in_details =
+            self.selected.as_ref().is_some_and(|name| self.families.iter().any(|f| &f.name == name));
+        !in_details && self.visible().is_empty()
     }
 
     /// Forgets an added folder: the saved list, its fonts and its row. Files on disk and the on/off
@@ -558,7 +586,7 @@ fn sidebar_row(ui: &mut egui::Ui, label: &str, count: usize, selected: bool, rem
 }
 
 /// Background scans feeding one stream of faces; `pending` counts scans still running.
-struct Scans {
+pub(crate) struct Scans {
     tx: Sender<Face>,
     rx: Receiver<Face>,
     done_tx: Sender<()>,
@@ -573,7 +601,7 @@ impl Scans {
         Self { tx, rx, done_tx, done_rx, pending: 0 }
     }
 
-    fn start(&mut self, folders: Vec<(usize, PathBuf)>) {
+    pub(crate) fn start(&mut self, folders: Vec<(usize, PathBuf)>) {
         self.pending += 1;
         let (tx, done) = (self.tx.clone(), self.done_tx.clone());
         std::thread::spawn(move || {
@@ -613,6 +641,17 @@ impl eframe::App for FontApp {
         self.frames += 1;
         self.loader.pump(&ctx);
         self.receive_faces();
+        let dropped: Vec<PathBuf> =
+            ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
+        if !dropped.is_empty() {
+            let (folders, files): (Vec<PathBuf>, Vec<PathBuf>) = dropped.into_iter().partition(|p| p.is_dir());
+            for folder in folders {
+                self.add_folder(folder);
+            }
+            if !files.is_empty() {
+                self.add_files(files);
+            }
+        }
         if !self.scan_done {
             ctx.request_repaint();
         }
@@ -783,7 +822,7 @@ impl FontApp {
             .show(ui, |ui| {
                 *ui.visuals_mut() = theme::chrome_visuals();
                 // The three groups scroll; the footer below them (counts and the support card) stays in view.
-                let footer = 104.0;
+                let footer = if self.notice_in_sidebar() { 140.0 } else { 104.0 };
                 egui::ScrollArea::vertical()
                     .id_salt("sidebar_groups")
                     .auto_shrink([false, false])
@@ -809,6 +848,9 @@ impl FontApp {
                         ui.add_space(theme::space::S);
                         let mut remove = None;
                         for i in 0..self.sources.len() {
+                            if i == self.added_source && self.added_files.is_empty() {
+                                continue;
+                            }
                             let count = self.families.iter().filter(|f| f.faces.iter().any(|x| x.source == i)).count();
                             // Added folders can be removed once the scan is over (the scan indexes folders by position).
                             let removable = i >= self.fixed_sources && self.scan_done;
@@ -823,11 +865,20 @@ impl FontApp {
                             self.remove_folder(i);
                         }
                         ui.add_space(theme::space::M);
-                        if widgets::primary_button(ui, "Add folder").clicked()
-                            && let Some(dir) = rfd::FileDialog::new().pick_folder()
-                        {
-                            self.add_folder(dir);
-                        }
+                        ui.horizontal_wrapped(|ui| {
+                            if widgets::primary_button(ui, "Add folder").clicked()
+                                && let Some(dir) = rfd::FileDialog::new().pick_folder()
+                            {
+                                self.add_folder(dir);
+                            }
+                            if widgets::ghost_button(ui, "Add fonts").clicked()
+                                && let Some(files) = rfd::FileDialog::new()
+                                    .add_filter("Fonts", &["ttf", "otf", "ttc", "otc"])
+                                    .pick_files()
+                            {
+                                self.add_files(files);
+                            }
+                        });
                     });
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                     // First in a bottom-up layout = lowest on screen.
@@ -836,6 +887,15 @@ impl FontApp {
                     let status = format!("{} families · {} styles", self.families.len(), self.faces.len());
                     let status = if self.scan_done { status } else { format!("Scanning… {status}") };
                     ui.label(RichText::new(status).font(FontId::new(theme::size::META, theme::mono())).color(color::CHROME_TEXT_MUTED));
+                    if self.notice_in_sidebar() && let Some(note) = self.notice.clone() {
+                        let label = egui::Label::new(
+                            RichText::new(note).size(theme::size::SECONDARY).color(color::danger()),
+                        )
+                        .sense(egui::Sense::click());
+                        if ui.add(label).on_hover_text("Click to dismiss").clicked() {
+                            self.notice = None;
+                        }
+                    }
                 });
             });
     }
@@ -1195,6 +1255,7 @@ impl FontApp {
         let by_fontbase = files.iter().any(|f| self.fontbase_files.contains(&activate::norm(f)));
         let lock = Self::lock(fam);
         let can = lock.is_none();
+        let can_remove = self.can_remove_added(fam);
         let shares: Vec<String> = self
             .families
             .iter()
@@ -1202,6 +1263,7 @@ impl FontApp {
             .map(|f| f.name.clone())
             .collect();
         let mut clicked = false;
+        let mut remove = false;
         egui::Panel::right("details")
             .default_size(420.0)
             .max_size(ui.available_width() * 0.6)
@@ -1241,6 +1303,12 @@ impl FontApp {
                         ui.label(RichText::new("Off. Turn on restores it as it was.").size(theme::size::SECONDARY).color(color::ink_muted()));
                     }
                 });
+                if can_remove {
+                    ui.add_space(theme::space::XS);
+                    remove = widgets::paper_button(ui, "Remove from list")
+                        .on_hover_text("The font file stays on your disk")
+                        .clicked();
+                }
                 if by_fontbase && can {
                     ui.label(RichText::new("FontBase may still show this font as on until you open it there.").size(11.0).color(color::ink_muted()));
                 }
@@ -1281,7 +1349,9 @@ impl FontApp {
                     }
                 });
             });
-        if clicked {
+        if remove {
+            self.remove_added_family(&name);
+        } else if clicked {
             self.toggle(&name);
         }
     }
@@ -1305,6 +1375,9 @@ mod tests {
             Self {
                 sources: Vec::new(),
                 fixed_sources,
+                added_source: fixed_sources.saturating_sub(1),
+                added_files: Vec::new(),
+                added_store: PathBuf::new(),
                 scan: Scans::new(),
                 scan_done: true,
                 families: group(&faces),
@@ -1682,6 +1755,165 @@ mod tests {
         assert_eq!(app.source, None);
         assert!(app.families.is_empty());
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// A copy of a real font, so the scan reads a usable face without touching assets.
+    fn write_font(dir: &Path, name: &str) -> PathBuf {
+        let path = dir.join(name);
+        std::fs::write(&path, include_bytes!("../assets/fonts/Archivo-Regular.ttf")).unwrap();
+        path
+    }
+
+    /// An app with the four built-in sources (the last is "Added files").
+    fn added_app() -> FontApp {
+        let mut app = FontApp::for_test(4, vec![]);
+        app.sources = ["System", "User", "FontBase", crate::added::LABEL].map(|n| (n.to_string(), PathBuf::from(n))).to_vec();
+        app
+    }
+
+    #[test]
+    fn adding_files_keeps_fonts_ignores_duplicates_and_reports_non_fonts() {
+        let dir = std::env::temp_dir().join(format!("fontcraft_add_files_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = write_font(&dir, "a.ttf");
+        let b = write_font(&dir, "b.OTF");
+        let note = dir.join("notes.txt");
+        std::fs::write(&note, b"x").unwrap();
+        let store = dir.join("files.txt");
+        let mut app = added_app();
+        app.added_store = store.clone();
+        app.add_files(vec![a.clone(), a.clone(), b.clone(), note]);
+        assert_eq!(app.notice.as_deref(), Some(crate::added::NON_FONT_NOTICE));
+        assert_eq!(app.added_files, vec![a.clone(), b.clone()]);
+        assert_eq!(app.source, Some(app.added_source));
+        assert_eq!(crate::store::read_files(&store), vec![a.clone(), b.clone()]);
+        assert!(!app.scan_done, "only the new files are scanned");
+        // The same file again is a duplicate, not a second entry.
+        app.notice = None;
+        app.add_files(vec![a.clone(), a.clone()]);
+        assert_eq!(app.notice, None);
+        assert_eq!(app.added_files, vec![a.clone(), b]);
+        assert_eq!(crate::store::read_files(&store), vec![a.clone(), app.added_files[1].clone()]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn adding_only_non_fonts_reports_and_keeps_the_list_empty() {
+        let dir = std::env::temp_dir().join(format!("fontcraft_add_bad_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let note = dir.join("notes.txt");
+        std::fs::write(&note, b"x").unwrap();
+        let mut app = added_app();
+        app.added_store = dir.join("files.txt");
+        app.add_files(vec![note]);
+        assert_eq!(app.notice.as_deref(), Some(crate::added::NON_FONT_NOTICE));
+        assert!(app.added_files.is_empty());
+        assert_eq!(app.source, None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn removing_added_family_drops_only_its_saved_paths_and_faces() {
+        let dir = std::env::temp_dir().join(format!("fontcraft_remove_files_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = write_font(&dir, "a.ttf");
+        let b = write_font(&dir, "b.ttf");
+        let store = dir.join("files.txt");
+        let mut app = FontApp::for_test(
+            4,
+            vec![
+                sourced(&a, "One", 3),
+                sourced(&b, "Two", 3),
+                sourced(&a, "FromFolder", 4),
+            ],
+        );
+        app.sources =
+            ["System", "User", "FontBase", crate::added::LABEL, "Folder"].map(|n| (n.to_string(), PathBuf::from(n))).to_vec();
+        app.added_files = vec![a.clone(), b.clone()];
+        app.added_store = store.clone();
+        app.selected = Some("One".into());
+        app.source = Some(3);
+        // Nothing changes until the scan is done.
+        app.scan_done = false;
+        app.remove_added_family("One");
+        assert_eq!(app.added_files, vec![a.clone(), b.clone()]);
+        app.scan_done = true;
+        app.remove_added_family("One");
+        assert_eq!(app.added_files, vec![b.clone()]);
+        assert!(app.families.iter().any(|f| f.name == "FromFolder"), "the folder copy stays");
+        assert!(!app.families.iter().any(|f| f.name == "One"));
+        assert_eq!(app.selected, None);
+        assert_eq!(app.source, Some(3));
+        assert!(a.is_file() && b.is_file(), "files on disk are never touched");
+        assert_eq!(crate::store::read_files(&store), vec![b.clone()]);
+        app.remove_added_family("Two");
+        assert!(app.added_files.is_empty());
+        assert_eq!(app.source, None);
+        assert!(crate::store::read_files(&store).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn removing_a_file_that_is_also_in_a_folder_keeps_the_folder_copy() {
+        let dir = std::env::temp_dir().join(format!("fontcraft_remove_overlap_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let folder = dir.join("fonts");
+        std::fs::create_dir_all(&folder).unwrap();
+        let a = write_font(&folder, "a.ttf");
+        let store = dir.join("files.txt");
+        let mut app = FontApp::for_test(
+            4,
+            vec![sourced(&a, "Shared", 3), sourced(&a, "Shared", 4)],
+        );
+        app.sources =
+            ["System", "User", "FontBase", crate::added::LABEL, "Folder"].map(|n| (n.to_string(), PathBuf::from(n))).to_vec();
+        app.sources[4].1 = folder.clone();
+        app.added_files = vec![a.clone()];
+        app.added_store = store.clone();
+        app.selected = Some("Shared".into());
+        app.source = Some(3);
+        app.remove_added_family("Shared");
+        assert!(app.added_files.is_empty());
+        let fam = app.families.iter().find(|f| f.name == "Shared").expect("still in the scanned folder");
+        assert!(fam.faces.iter().all(|f| f.source == 4));
+        assert_eq!(app.source, None);
+        assert!(a.is_file(), "files on disk are never touched");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn corrupt_added_file_is_pruned_instead_of_staying_a_ghost() {
+        let dir = std::env::temp_dir().join(format!("fontcraft_prune_files_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let good = write_font(&dir, "good.ttf");
+        let bad = dir.join("bad.ttf");
+        std::fs::write(&bad, b"not a font").unwrap();
+        let store = dir.join("files.txt");
+        let mut app = FontApp::for_test(4, vec![sourced(&good, "Good", 3)]);
+        app.added_files = vec![good.clone(), bad];
+        app.added_store = store.clone();
+        app.scan_done = true;
+        app.prune_added();
+        assert_eq!(app.added_files, vec![good.clone()]);
+        assert_eq!(crate::store::read_files(&store), vec![good]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn notice_finds_a_place_without_a_list_or_details_panel() {
+        let mut app = FontApp::for_test(4, vec![]);
+        app.notice = Some(crate::added::NON_FONT_NOTICE.into());
+        assert!(app.notice_in_sidebar());
+        app.selected = Some("gone".into());
+        assert!(app.notice_in_sidebar());
+        app.selected = None;
+        app.families = group(&[face("A", "Regular", 400, false)]);
+        app.faces = vec![face("A", "Regular", 400, false)];
+        assert!(!app.notice_in_sidebar(), "the list's bulk bar shows it instead");
     }
 
     #[test]
