@@ -7,6 +7,7 @@ mod app;
 mod collections;
 mod disabled;
 mod fonts;
+mod my_collections;
 mod grid;
 mod platform;
 mod samples;

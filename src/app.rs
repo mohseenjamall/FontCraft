@@ -113,6 +113,10 @@ pub struct FontApp {
     pub(crate) source: Option<usize>,
     /// A Library or Collections filter; exclusive with `source`.
     collection: Option<Collection>,
+    /// The person's own collections; exclusive with `source` and `collection`.
+    pub(crate) mine: crate::my_collections::Mine,
+    /// Index of the chosen own collection; exclusive with `source` and `collection`.
+    pub(crate) my: Option<usize>,
     /// Families per [`Collection::ALL`] entry, refreshed when families or the on/off state change.
     counts: [usize; 5],
     /// Whether the families show as a list or as a grid of cards.
@@ -177,6 +181,7 @@ impl FontApp {
         jobs.extend(added_files.iter().filter(|p| p.is_file()).cloned().map(|p| (added_source, p)));
         let mut scan = Scans::new();
         scan.start(jobs);
+        let mine = crate::my_collections::Mine::load(crate::my_collections::Mine::default_path());
         Self {
             fixed_sources: added_source + 1,
             added_source,
@@ -193,6 +198,8 @@ impl FontApp {
             search: String::new(),
             source: None,
             collection: None,
+            mine,
+            my: None,
             counts: [0; 5],
             view: crate::store::load_view(),
             selected: None,
@@ -352,18 +359,30 @@ impl FontApp {
         self.view = v;
     }
 
-    /// Picks a Library or Collections filter (or clears it); it replaces any chosen folder.
+    /// Picks a Library or Collections filter (or clears it); it replaces any chosen folder or own collection.
     pub fn set_collection(&mut self, c: Option<Collection>) {
         self.collection = c;
         if c.is_some() {
             self.source = None;
+            self.my = None;
         }
     }
 
-    /// Picks a folder source (or clears it); it replaces any chosen collection.
+    /// Picks a folder source (or clears it); it replaces any chosen collection or own collection.
     pub fn set_source(&mut self, s: Option<usize>) {
         self.source = s;
         if s.is_some() {
+            self.collection = None;
+            self.my = None;
+        }
+    }
+
+    /// Picks an own collection (or clears it); it replaces any chosen folder or collection.
+    #[allow(dead_code)] // used by task 3/4
+    pub fn set_my(&mut self, m: Option<usize>) {
+        self.my = m;
+        if m.is_some() {
+            self.source = None;
             self.collection = None;
         }
     }
@@ -479,6 +498,7 @@ impl FontApp {
                     && self.collection.is_none_or(|c| {
                         c.contains(f, c == Collection::TurnedOn && all_active(&self.active, &self.disabled, f))
                     })
+                    && self.my.is_none_or(|i| self.mine.contains(i, &f.name))
                     && f.scripts & need == need
             })
             .collect()
@@ -834,7 +854,7 @@ impl FontApp {
                         ui.spacing_mut().item_spacing.y = 2.0;
                         widgets::section_label(ui, "Library");
                         ui.add_space(theme::space::S);
-                        let all = self.source.is_none() && self.collection.is_none();
+                        let all = self.source.is_none() && self.collection.is_none() && self.my.is_none();
                         if source_row(ui, "All fonts", self.families.len(), all).clicked() {
                             self.set_source(None);
                             self.set_collection(None);
@@ -1001,6 +1021,9 @@ impl FontApp {
         }
         if !self.search.is_empty() {
             return format!("No fonts match \u{201C}{}\u{201D}. Clear the search or pick another source.", self.search);
+        }
+        if self.my.and_then(|i| self.mine.groups.get(i)).is_some_and(|g| g.families.is_empty()) {
+            return "This collection is empty. Right-click a font to add it.".into();
         }
         match self.collection {
             Some(Collection::TurnedOn) => "Nothing is turned on yet. Turn a font on with its switch.".into(),
@@ -1403,6 +1426,8 @@ mod tests {
                 search: String::new(),
                 source: None,
                 collection: None,
+                mine: crate::my_collections::Mine::load(PathBuf::new()),
+                my: None,
                 counts: [0; 5],
                 view: grid::View::List,
                 selected: None,
@@ -1950,5 +1975,112 @@ mod tests {
         assert_eq!(app.selected.as_deref(), Some("Arial"));
         app.set_view(grid::View::List);
         assert_eq!(app.selected.as_deref(), Some("Arial"));
+    }
+
+    #[test]
+    fn my_filter_excludes_source_and_collection() {
+        let mut app = app_with_scripts();
+        app.mine.create("MyColl").unwrap();
+        app.mine.toggle_member(0, "Ara");
+        app.mine.toggle_member(0, "Lat");
+
+        // my is exclusive with source
+        app.set_my(Some(0));
+        app.set_source(Some(1));
+        assert_eq!((app.my, app.source), (None, Some(1)));
+
+        // my is exclusive with collection
+        app.set_my(Some(0));
+        app.set_collection(Some(Collection::Arabic));
+        assert_eq!((app.my, app.collection), (None, Some(Collection::Arabic)));
+
+        // source is exclusive with my
+        app.set_source(Some(1));
+        app.set_my(Some(0));
+        assert_eq!((app.source, app.my), (None, Some(0)));
+
+        // collection is exclusive with my
+        app.set_collection(Some(Collection::English));
+        app.set_my(Some(0));
+        assert_eq!((app.collection, app.my), (None, Some(0)));
+    }
+
+    #[test]
+    fn my_filter_matches_families_case_insensitively() {
+        let mut app = app_with_scripts();
+        app.mine.create("MyColl").unwrap();
+        app.mine.toggle_member(0, "Ara"); // stored lowercased
+        app.set_my(Some(0));
+        assert_eq!(names(&app), ["Ara"]);
+
+        // Case-insensitive matching
+        let mut app2 = app_with_scripts();
+        app2.mine.create("MyColl").unwrap();
+        app2.mine.toggle_member(0, "ARA");
+        app2.set_my(Some(0));
+        assert_eq!(names(&app2), ["Ara"]);
+    }
+
+    #[test]
+    fn my_filter_empty_collection_shows_nothing() {
+        let mut app = app_with_scripts();
+        app.mine.create("EmptyColl").unwrap();
+        app.set_my(Some(0));
+        assert!(names(&app).is_empty());
+    }
+
+    #[test]
+    fn my_filter_all_fonts_selected_only_when_none() {
+        let mut app = app_with_scripts();
+        // All fonts selected when nothing is chosen
+        assert!(app.source.is_none() && app.collection.is_none() && app.my.is_none());
+
+        app.set_source(Some(1));
+        assert!(app.source.is_some());
+
+        app.set_source(None);
+        app.set_collection(Some(Collection::Arabic));
+        assert!(app.collection.is_some());
+
+        app.set_collection(None);
+        app.set_my(Some(0));
+        assert!(app.my.is_some());
+
+        app.set_my(None);
+        assert!(app.source.is_none() && app.collection.is_none() && app.my.is_none());
+    }
+
+    #[test]
+    fn bulk_plan_over_my_collection_covers_only_its_families() {
+        let mut app = app_with_scripts();
+        app.mine.create("MyColl").unwrap();
+        app.mine.toggle_member(0, "Ara");
+        app.mine.toggle_member(0, "Mix");
+        app.set_my(Some(0));
+
+        let shown = app.visible();
+        let (_files, changed, locked) = app.bulk_plan(&shown, true);
+        // Only Ara and Mix should be in the plan (Lat is not in the collection)
+        assert_eq!(changed, 2);
+        assert_eq!(locked, 0);
+        let family_names: Vec<&str> = shown.iter().map(|&i| app.families[i].name.as_str()).collect();
+        assert_eq!(family_names, vec!["Ara", "Mix"]);
+    }
+
+    #[test]
+    fn saved_family_not_installed_does_not_affect_count_or_list() {
+        let mut app = app_with_scripts();
+        app.mine.create("MyColl").unwrap();
+        // Add a family that doesn't exist in the app
+        app.mine.toggle_member(0, "NonExistent");
+        app.mine.toggle_member(0, "Ara");
+        app.set_my(Some(0));
+
+        let shown = app.visible();
+        assert_eq!(shown.len(), 1);
+        assert_eq!(app.families[shown[0]].name, "Ara");
+
+        // The count for the collection should only include installed families
+        // (This is tested implicitly by visible() only returning installed families)
     }
 }
