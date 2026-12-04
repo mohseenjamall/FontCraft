@@ -3,7 +3,7 @@
 A fast, native font browser for Windows, macOS and Linux. See every font on your computer, each previewed in its
 own typeface, with your own text and size, without a heavy web-based app.
 
-Version 1.2.0
+Version 1.4.1
 
 ## Features
 
@@ -18,6 +18,9 @@ Version 1.2.0
   writing system: Chinese, Japanese, Arabic, Hebrew, Devanagari, Thai and others.
 - **Family details.** Click a family to see every style and a waterfall at 72, 48, 24 and 14 px.
 - **Search and filter** by name or by where the fonts are stored.
+- **My collections.** Make your own groups with **New collection**. Right-click a font (or use **Add to
+  collection** in its details) to put it in or take it out. Right-click a collection to rename or delete it;
+  the fonts themselves are never touched. Turn on / off works on a whole collection.
 - **Turn fonts on and off.** Flick the switch on any row or card, or use **Turn on N** / **Turn off N** above the list to change every family shown (a search or a collection narrows it). The details panel has the same button. It works for fonts
   from a folder you added, fonts installed for your user, and fonts FontBase turned on. Every Windows
   app (Word, Photoshop, Notepad…) sees the change right away, and it lasts after you sign out or

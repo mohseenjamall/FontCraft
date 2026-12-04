@@ -1,3 +1,9 @@
+## 1.4.1
+- My collections: group fonts your own way from the sidebar
+- Right-click a font, or use Add to collection, to put it in or take it out
+- Rename or delete a collection with a right-click; your fonts stay where they are
+- Long names in the sidebar now end in "…" and stay readable, Arabic included
+
 ## 1.4.0
 - Dark mode: FontCraft now follows your system light or dark setting
 - The grid view shows the text you type, each card in its own font
