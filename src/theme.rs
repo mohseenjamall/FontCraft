@@ -63,6 +63,8 @@ pub mod color {
     pub const CHROME_TEXT: Color32 = hex(0xE8, 0xEA, 0xEE);
     pub const CHROME_TEXT_DIM: Color32 = hex(0xA3, 0xA8, 0xB1);
     pub const CHROME_TEXT_MUTED: Color32 = hex(0x7B, 0x81, 0x8B);
+    /// Error text on the dark chrome: the light palette's danger is too dark for it.
+    pub const CHROME_DANGER: Color32 = hex(0xF0, 0x78, 0x6C);
     pub const ACCENT_ON_DARK: Color32 = hex(0x6A, 0x85, 0xFF);
     pub const COBALT: Color32 = hex(0x1A, 0x4A, 0xC4);
     pub const COBALT_HOVER: Color32 = hex(0x24, 0x57, 0xD6);
@@ -313,7 +315,8 @@ mod tests {
         }
         // Chrome and primary-button pairs do not change with the theme.
         for (fg, bg) in [(CHROME_TEXT, SIDEBAR), (CHROME_TEXT, HEADER), (CHROME_TEXT_DIM, SIDEBAR),
-            (CHROME_TEXT_MUTED, SIDEBAR), (ACCENT_ON_DARK, SIDEBAR), (Color32::WHITE, COBALT),
+            (CHROME_TEXT_MUTED, SIDEBAR), (CHROME_DANGER, SIDEBAR), (CHROME_DANGER, CHROME_RAISED),
+            (ACCENT_ON_DARK, SIDEBAR), (Color32::WHITE, COBALT),
             (Color32::WHITE, COBALT_HOVER)] {
             assert!(contrast(fg, bg) >= 4.5, "{fg:?} on {bg:?} = {}", contrast(fg, bg));
         }

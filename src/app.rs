@@ -119,6 +119,10 @@ pub struct FontApp {
     pub(crate) my: Option<usize>,
     /// Families per [`Collection::ALL`] entry, refreshed when families or the on/off state change.
     counts: [usize; 5],
+    /// Families per own collection, refreshed when families or membership changes.
+    pub(crate) my_counts: Vec<usize>,
+    /// UI state for the "My collections" sidebar rows and the "Add to collection" menus.
+    pub(crate) my_ui: crate::my_collections::MyCollectionsUi,
     /// Whether the families show as a list or as a grid of cards.
     view: grid::View,
     pub(crate) selected: Option<String>,
@@ -201,6 +205,8 @@ impl FontApp {
             mine,
             my: None,
             counts: [0; 5],
+            my_counts: Vec::new(),
+            my_ui: crate::my_collections::MyCollectionsUi::default(),
             view: crate::store::load_view(),
             selected: None,
             selected_face: 0,
@@ -378,7 +384,6 @@ impl FontApp {
     }
 
     /// Picks an own collection (or clears it); it replaces any chosen folder or collection.
-    #[allow(dead_code)] // used by task 3/4
     pub fn set_my(&mut self, m: Option<usize>) {
         self.my = m;
         if m.is_some() {
@@ -402,6 +407,16 @@ impl FontApp {
             }
         }
         self.counts = counts;
+
+        // Families per own collection: only those present now, so a saved family whose files are
+        // gone is not counted. One pass over the installed names keeps this cheap.
+        let present: HashSet<String> = self.families.iter().map(|f| f.name.to_lowercase()).collect();
+        self.my_counts = self
+            .mine
+            .groups
+            .iter()
+            .map(|g| g.families.iter().filter(|f| present.contains(f.as_str())).count())
+            .collect();
     }
 
     /// Scripts the typed preview text needs a font to support (list view only; the grid draws the text but does not filter by it).
@@ -559,7 +574,7 @@ fn source_row(ui: &mut egui::Ui, label: &str, count: usize, selected: bool) -> e
 
 /// A sidebar row; when `removable`, hovering it swaps the count for a remove control.
 /// Returns the row's response and whether the remove control was used (click, or Delete while focused).
-fn sidebar_row(ui: &mut egui::Ui, label: &str, count: usize, selected: bool, removable: bool) -> (egui::Response, bool) {
+pub(crate) fn sidebar_row(ui: &mut egui::Ui, label: &str, count: usize, selected: bool, removable: bool) -> (egui::Response, bool) {
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), theme::ROW_HEIGHT), egui::Sense::click());
     let over = removable && ui.rect_contains_pointer(rect);
@@ -900,6 +915,8 @@ impl FontApp {
                             }
                         }
                         ui.add_space(theme::space::M);
+                        self.my_collections_sidebar(ui);
+                        ui.add_space(theme::space::M);
                         ui.horizontal_wrapped(|ui| {
                             if widgets::primary_button(ui, "Add folder").clicked()
                                 && let Some(dir) = rfd::FileDialog::new().pick_folder()
@@ -996,6 +1013,15 @@ impl FontApp {
         if response.clicked() {
             self.set_collection(if chosen { None } else { Some(c) });
         }
+    }
+
+    /// The menu that adds a family to collections, opened by a right-click (or a long press) on
+    /// the widget that carries `response`. It stays open so several collections can be ticked,
+    /// and closes on Escape or a click outside it, like any other menu.
+    fn collection_menu_on(&mut self, response: &egui::Response, family: &str) {
+        egui::Popup::context_menu(response)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| self.collection_menu(ui, family));
     }
 
     /// While the preview text filters the list: says so, and offers to show everything again.
@@ -1137,9 +1163,10 @@ impl FontApp {
         if toggled {
             self.toggle(&name);
         } else if resp.clicked() {
-            self.selected = if selected { None } else { Some(name) };
+            self.selected = if selected { None } else { Some(name.clone()) };
             self.selected_face = 0;
         }
+        self.collection_menu_on(&resp, &name);
     }
 
     /// The switch for a family, or "Locked" when the system owns its files. True when the switch was clicked.
@@ -1277,10 +1304,11 @@ impl FontApp {
             );
         if toggled {
             self.toggle(&name);
-        } else if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-            self.selected = if selected { None } else { Some(name) };
+        } else if resp.clone().on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            self.selected = if selected { None } else { Some(name.clone()) };
             self.selected_face = 0;
         }
+        self.collection_menu_on(&resp, &name);
     }
 
     fn details(&mut self, ui: &mut egui::Ui) {
@@ -1340,6 +1368,13 @@ impl FontApp {
                     } else if saved_off {
                         ui.label(RichText::new("Off. Turn on restores it as it was.").size(theme::size::SECONDARY).color(color::ink_muted()));
                     }
+                    ui.add_space(theme::space::M);
+                    // The same menu the right-click opens, for anyone without a right button
+                    // (and for keyboard users, who can reach this button with Tab).
+                    let button = widgets::paper_button(ui, "Add to collection…").on_hover_text("Add or remove this font in your collections");
+                    egui::Popup::menu(&button)
+                        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                        .show(|ui| self.collection_menu(ui, &name));
                 });
                 if can_remove {
                     ui.add_space(theme::space::XS);
@@ -1396,7 +1431,7 @@ impl FontApp {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn face(family: &str, style: &str, weight: u16, italic: bool) -> Face {
@@ -1409,7 +1444,7 @@ mod tests {
 
     impl FontApp {
         /// An app with no scan running, `fixed_sources` built-in sources and these faces.
-        fn for_test(fixed_sources: usize, faces: Vec<Face>) -> Self {
+        pub(crate) fn for_test(fixed_sources: usize, faces: Vec<Face>) -> Self {
             Self {
                 sources: Vec::new(),
                 fixed_sources,
@@ -1429,6 +1464,8 @@ mod tests {
                 mine: crate::my_collections::Mine::load(PathBuf::new()),
                 my: None,
                 counts: [0; 5],
+                my_counts: Vec::new(),
+                my_ui: crate::my_collections::MyCollectionsUi::default(),
                 view: grid::View::List,
                 selected: None,
                 selected_face: 0,

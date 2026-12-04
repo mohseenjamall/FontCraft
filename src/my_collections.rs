@@ -1,8 +1,14 @@
-//! The person's own collections: named sets of font families, saved in a TSV file.
+//! The person's own collections: named sets of font families, saved in a TSV file, with the
+//! sidebar rows that name them and the menu that puts a family in one.
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use eframe::egui::{self, RichText};
+
+use crate::app::{FontApp, sidebar_row};
 use crate::platform;
+use crate::theme::{self, color};
+use crate::widgets;
 
 /// A named group of font families (stored lowercased).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -14,9 +20,7 @@ pub struct Group {
 /// The person's collections file and its in-memory state.
 pub struct Mine {
     pub groups: Vec<Group>,
-    #[allow(dead_code)] // used by task 3/4/5
     path: PathBuf,
-    #[allow(dead_code)] // used by task 3/4/5
     read_only: bool,
 }
 
@@ -70,7 +74,6 @@ impl Mine {
 
     /// Saves collections to `path` via a temp file. Returns an error if `read_only` or write fails.
     /// An empty path (used in tests) saves nothing and returns Ok.
-    #[allow(dead_code)] // used by task 3/4/5
     pub fn save(&self) -> Result<(), String> {
         if self.path.as_os_str().is_empty() {
             return Ok(());
@@ -101,7 +104,6 @@ impl Mine {
     }
 
     /// Creates a new collection with `name`. Returns the index on success, or an error message.
-    #[allow(dead_code)] // used by task 3/4/5
     pub fn create(&mut self, name: &str) -> Result<usize, String> {
         let name = sanitize_name(name);
         if name.is_empty() {
@@ -119,7 +121,6 @@ impl Mine {
     }
 
     /// Renames the collection at index `i` to `name`.
-    #[allow(dead_code)] // used by task 3/4/5
     pub fn rename(&mut self, i: usize, name: &str) -> Result<(), String> {
         if i >= self.groups.len() {
             return Err("Collection not found".into());
@@ -136,7 +137,6 @@ impl Mine {
     }
 
     /// Deletes the collection at index `i`.
-    #[allow(dead_code)] // used by task 3/4/5
     pub fn delete(&mut self, i: usize) {
         if i < self.groups.len() {
             self.groups.remove(i);
@@ -144,7 +144,6 @@ impl Mine {
     }
 
     /// Toggles `family` (lowercased) in the collection at index `i`.
-    #[allow(dead_code)] // used by task 3/4/5
     pub fn toggle_member(&mut self, i: usize, family: &str) {
         if i >= self.groups.len() {
             return;
@@ -167,7 +166,6 @@ impl Mine {
     }
 
     /// Returns the default path for the collections file.
-    #[allow(dead_code)] // used by task 3
     pub fn default_path() -> PathBuf {
         platform::app_data_dir()
             .map(|d| d.join("collections.tsv"))
@@ -188,6 +186,165 @@ fn sanitize_name(name: &str) -> String {
         .collect::<String>()
         .trim()
         .to_string()
+}
+
+/// UI state for the "My collections" sidebar section.
+#[derive(Default)]
+pub struct MyCollectionsUi {
+    /// The one open name field, if any.
+    naming: Option<Naming>,
+    /// The collection waiting for "Delete?" to be confirmed.
+    deleting: Option<usize>,
+}
+
+#[derive(Default)]
+struct Naming {
+    /// The collection being renamed; `None` creates a new one.
+    rename: Option<usize>,
+    /// A family to put in the new collection right away.
+    add: Option<String>,
+    text: String,
+    error: Option<String>,
+    focused: bool,
+}
+
+impl FontApp {
+    /// The "My collections" section of the sidebar.
+    pub(crate) fn my_collections_sidebar(&mut self, ui: &mut egui::Ui) {
+        widgets::section_label(ui, "My collections");
+        ui.add_space(theme::space::S);
+        for i in 0..self.mine.groups.len() {
+            if self.my_ui.deleting == Some(i) {
+                self.confirm_delete(ui, i);
+                continue;
+            }
+            let name = self.mine.groups[i].name.clone();
+            let count = self.my_counts.get(i).copied().unwrap_or(0);
+            let selected = self.my == Some(i);
+            let row = sidebar_row(ui, &name, count, selected, false).0;
+            if row.clicked() {
+                self.set_my(if selected { None } else { Some(i) });
+            }
+            // F2 and Delete do what the right-click menu does, for keyboard users.
+            let key = |k| row.has_focus() && ui.input(|input| input.key_pressed(k));
+            let (mut rename, mut delete) = (key(egui::Key::F2), key(egui::Key::Delete));
+            row.context_menu(|ui| {
+                rename |= ui.button("Rename").clicked();
+                delete |= ui.button("Delete").clicked();
+            });
+            if rename {
+                self.my_ui.naming = Some(Naming { rename: Some(i), text: name, ..Naming::default() });
+            }
+            if delete {
+                self.my_ui.deleting = Some(i);
+            }
+        }
+        if self.my_ui.naming.is_some() {
+            self.name_field(ui);
+        } else if widgets::ghost_button(ui, "New collection").clicked() {
+            self.my_ui.naming = Some(Naming::default());
+        }
+    }
+
+    /// Enter saves, Escape or Cancel closes; an error shows under the field.
+    fn name_field(&mut self, ui: &mut egui::Ui) {
+        let Some(mut naming) = self.my_ui.naming.take() else { return };
+        let field = ui.add(
+            egui::TextEdit::singleline(&mut naming.text)
+                .hint_text("Collection name")
+                .desired_width(f32::INFINITY)
+                .background_color(color::CHROME_RAISED),
+        );
+        if !naming.focused {
+            field.request_focus();
+            field.scroll_to_me(None);
+            naming.focused = true;
+        }
+        if let Some(error) = &naming.error {
+            ui.label(RichText::new(error).size(theme::size::SECONDARY).color(color::CHROME_DANGER));
+        }
+        let cancel = widgets::ghost_button(ui, "Cancel").clicked();
+        let key = |k| ui.input(|input| input.key_pressed(k));
+        if cancel || (field.lost_focus() && key(egui::Key::Escape)) {
+            return;
+        }
+        if field.lost_focus() && key(egui::Key::Enter) {
+            match self.name_collection(naming.rename, &naming.text, naming.add.as_deref()) {
+                Ok(()) => return,
+                Err(error) => {
+                    naming.error = Some(error);
+                    naming.focused = false;
+                }
+            }
+        }
+        self.my_ui.naming = Some(naming);
+    }
+
+    /// Renames a collection, or creates one (holding `add`, if given) and shows it.
+    fn name_collection(&mut self, rename: Option<usize>, name: &str, add: Option<&str>) -> Result<(), String> {
+        match rename {
+            Some(i) => self.mine.rename(i, name)?,
+            None => {
+                let i = self.mine.create(name)?;
+                match add {
+                    // Stay where the person is: they were adding a font, not browsing.
+                    Some(family) => self.mine.toggle_member(i, family),
+                    None => self.set_my(Some(i)),
+                }
+            }
+        }
+        self.collections_changed();
+        Ok(())
+    }
+
+    fn confirm_delete(&mut self, ui: &mut egui::Ui, i: usize) {
+        let text = format!("Delete {}? Your fonts stay.", self.mine.groups[i].name);
+        ui.add(egui::Label::new(RichText::new(text).color(color::CHROME_TEXT)).wrap());
+        ui.horizontal(|ui| {
+            if widgets::danger_button(ui, "Delete").clicked() {
+                self.delete_collection(i);
+            }
+            if widgets::ghost_button(ui, "Cancel").clicked() {
+                self.my_ui.deleting = None;
+            }
+        });
+    }
+
+    fn delete_collection(&mut self, i: usize) {
+        self.mine.delete(i);
+        // Indexes after `i` move down by one; anything that pointed at `i` is gone.
+        self.my = self.my.filter(|&m| m != i).map(|m| if m > i { m - 1 } else { m });
+        self.my_ui = MyCollectionsUi::default();
+        self.collections_changed();
+    }
+
+    /// Saves, reporting a failure in `notice`, and recounts.
+    fn collections_changed(&mut self) {
+        if let Err(error) = self.mine.save() {
+            self.notice = Some(error);
+        }
+        self.refresh_counts();
+    }
+
+    /// A checkbox per collection for `family`, then "New collection…".
+    pub(crate) fn collection_menu(&mut self, ui: &mut egui::Ui, family: &str) {
+        let mut toggled = None;
+        for (i, group) in self.mine.groups.iter().enumerate() {
+            let mut on = self.mine.contains(i, family);
+            if ui.checkbox(&mut on, &group.name).changed() {
+                toggled = Some(i);
+            }
+        }
+        if let Some(i) = toggled {
+            self.mine.toggle_member(i, family);
+            self.collections_changed();
+        }
+        if ui.button("New collection…").clicked() {
+            // The name is typed in the sidebar's field.
+            self.my_ui.naming = Some(Naming { add: Some(family.to_owned()), ..Naming::default() });
+            ui.close();
+        }
+    }
 }
 
 #[cfg(test)]
@@ -431,5 +588,20 @@ mod tests {
         assert!(mine.contains(1, "fam1"));
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn naming_and_deleting_keep_the_shown_collection_right() {
+        let mut app = FontApp::for_test(0, Vec::new());
+        app.name_collection(None, "A", None).unwrap();
+        app.name_collection(None, "B", Some("Inter")).unwrap();
+        app.name_collection(None, "C", None).unwrap();
+        assert!(app.mine.contains(1, "inter") && app.my == Some(2));
+        assert!(app.name_collection(Some(0), "b", None).is_err());
+        app.delete_collection(0);
+        assert_eq!(app.my, Some(1), "C moved down");
+        app.delete_collection(1);
+        assert_eq!(app.my, None, "the shown one is gone");
+        assert_eq!(app.mine.groups.len(), 1);
     }
 }

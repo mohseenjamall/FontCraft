@@ -40,6 +40,12 @@ pub fn ghost_button(ui: &mut egui::Ui, label: &str) -> Response {
     )
 }
 
+/// A destructive action: danger fill with the card colour for the label, which stays readable
+/// in both themes (see the contrast test in `theme`).
+pub fn danger_button(ui: &mut egui::Ui, label: &str) -> Response {
+    button(ui, label, color::danger(), color::danger(), color::danger(), Stroke::NONE, color::card())
+}
+
 /// The ghost button for the light canvas (details panel); muted text when the ui is disabled.
 pub fn paper_button(ui: &mut egui::Ui, label: &str) -> Response {
     let text = if ui.is_enabled() { color::ink() } else { color::ink_muted() };
