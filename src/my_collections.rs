@@ -188,6 +188,8 @@ fn sanitize_name(name: &str) -> String {
         .to_string()
 }
 
+const MENU_WIDTH: f32 = 220.0;
+
 /// UI state for the "My collections" sidebar section.
 #[derive(Default)]
 pub struct MyCollectionsUi {
@@ -229,8 +231,17 @@ impl FontApp {
             let key = |k| row.has_focus() && ui.input(|input| input.key_pressed(k));
             let (mut rename, mut delete) = (key(egui::Key::F2), key(egui::Key::Delete));
             row.context_menu(|ui| {
-                rename |= ui.button("Rename").clicked();
-                delete |= ui.button("Delete").clicked();
+                ui.set_width(MENU_WIDTH / 1.5);
+                ui.spacing_mut().item_spacing.y = 2.0;
+                // A custom row does not close its menu by itself.
+                if widgets::menu_row(ui, "Rename", None, color::ink()).clicked() {
+                    rename = true;
+                    ui.close();
+                }
+                if widgets::menu_row(ui, "Delete", None, color::danger()).clicked() {
+                    delete = true;
+                    ui.close();
+                }
             });
             if rename {
                 self.my_ui.naming = Some(Naming { rename: Some(i), text: name, ..Naming::default() });
@@ -329,9 +340,20 @@ impl FontApp {
     /// A checkbox per collection for `family`, then "New collection…".
     pub(crate) fn collection_menu(&mut self, ui: &mut egui::Ui, family: &str) {
         let mut toggled = None;
+        ui.set_width(MENU_WIDTH);
+        ui.spacing_mut().item_spacing.y = 2.0;
+        // While one of them is shown, taking the font out of it is spelled out, not just an untick.
+        if let Some(i) = self.my.filter(|&i| self.mine.contains(i, family)) {
+            let label = format!("Remove from {}", self.mine.groups[i].name);
+            if widgets::menu_row(ui, &label, None, color::danger()).clicked() {
+                toggled = Some(i);
+                ui.close();
+            }
+            ui.separator();
+        }
         for (i, group) in self.mine.groups.iter().enumerate() {
-            let mut on = self.mine.contains(i, family);
-            if ui.checkbox(&mut on, &group.name).changed() {
+            let on = self.mine.contains(i, family);
+            if widgets::menu_row(ui, &group.name, Some(on), color::ink()).clicked() {
                 toggled = Some(i);
             }
         }
@@ -339,7 +361,10 @@ impl FontApp {
             self.mine.toggle_member(i, family);
             self.collections_changed();
         }
-        if ui.button("New collection…").clicked() {
+        if !self.mine.groups.is_empty() {
+            ui.separator();
+        }
+        if widgets::menu_row(ui, "New collection…", None, color::ink()).clicked() {
             // The name is typed in the sidebar's field.
             self.my_ui.naming = Some(Naming { add: Some(family.to_owned()), ..Naming::default() });
             ui.close();

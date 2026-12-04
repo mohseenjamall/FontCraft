@@ -211,3 +211,34 @@ pub fn locked(ui: &mut egui::Ui, id: egui::Id, right_center: egui::Pos2, reason:
     ui.painter().galley(rect.min, galley, color::ink_muted());
     ui.interact(rect.expand(4.0), id, egui::Sense::hover()).on_hover_text(reason);
 }
+
+/// A menu entry the full width of its menu. `checked` is `Some` for an entry that can be ticked.
+pub fn menu_row(ui: &mut egui::Ui, label: &str, checked: Option<bool>, text: Color32) -> Response {
+    const HEIGHT: f32 = 30.0;
+    /// Room for the box, kept on every row so the labels line up.
+    const GUTTER: f32 = 22.0;
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), HEIGHT), egui::Sense::click());
+    response.widget_info(|| match checked {
+        Some(on) => egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, label),
+        None => egui::WidgetInfo::labeled(egui::Role::Button, true, label),
+    });
+    let painter = ui.painter();
+    if response.hovered() || response.has_focus() {
+        painter.rect_filled(rect, radius::CONTROL, color::canvas_hover());
+    }
+    if let Some(on) = checked {
+        let square = egui::Rect::from_center_size(egui::pos2(rect.left() + space::S + 7.0, rect.center().y), egui::vec2(14.0, 14.0));
+        if on {
+            painter.rect_filled(square, 3.0, color::COBALT);
+            let at = |x: f32, y: f32| square.min + egui::vec2(x, y);
+            painter.line(vec![at(3.0, 7.0), at(6.0, 10.0), at(11.0, 4.0)], Stroke::new(1.5, Color32::WHITE));
+        } else {
+            painter.rect_stroke(square, 3.0, Stroke::new(1.0, color::ink_muted()), egui::StrokeKind::Inside);
+        }
+    }
+    let mut job = egui::text::LayoutJob::simple_singleline(label.to_owned(), FontId::proportional(size::BODY), text);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - GUTTER - 2.0 * space::S);
+    let galley = painter.layout_job(job);
+    painter.galley(egui::pos2(rect.left() + space::S + GUTTER, rect.center().y - galley.size().y / 2.0), galley, text);
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
