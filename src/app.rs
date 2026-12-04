@@ -591,15 +591,12 @@ pub(crate) fn sidebar_row(ui: &mut egui::Ui, label: &str, count: usize, selected
         painter.rect_filled(rect, theme::radius::CONTROL, color::CHROME_HOVER);
     }
     let text_color = if selected { color::CHROME_TEXT } else { color::CHROME_TEXT_DIM };
-    // shortcut: a long label is clipped before the count, no ellipsis; upgrade if names get truncated often.
-    let label_area = egui::Rect::from_min_max(rect.min, egui::pos2(rect.right() - 40.0, rect.max.y));
-    painter.with_clip_rect(label_area).text(
-        egui::pos2(rect.left() + theme::space::S, rect.center().y),
-        egui::Align2::LEFT_CENTER,
-        label,
-        egui::FontId::proportional(theme::size::BODY),
-        text_color,
-    );
+    // A long name ends in "…" before the count, so its start stays readable in either direction.
+    let mut job = egui::text::LayoutJob::simple_singleline(label.to_owned(), egui::FontId::proportional(theme::size::BODY), text_color);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - theme::space::S - 40.0);
+    let galley = painter.layout_job(job);
+    let elided = galley.elided;
+    painter.galley(egui::pos2(rect.left() + theme::space::S, rect.center().y - galley.size().y / 2.0), galley, text_color);
     let mut removed = removable && response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Delete));
     if over {
         let target = egui::Rect::from_center_size(egui::pos2(rect.right() - 16.0, rect.center().y), egui::vec2(24.0, 24.0));
@@ -616,6 +613,7 @@ pub(crate) fn sidebar_row(ui: &mut egui::Ui, label: &str, count: usize, selected
             color::CHROME_TEXT_MUTED,
         );
     }
+    let response = if elided { response.on_hover_text(label) } else { response };
     (response.on_hover_cursor(egui::CursorIcon::PointingHand), removed)
 }
 
