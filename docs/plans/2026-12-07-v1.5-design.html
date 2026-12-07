@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FontCraft 1.5.0: التصميم</title>
+<style>
+  :root{--paper:#F7F5F0;--card:#fff;--line:#E3DFD6;--ink:#1B1C1F;--dim:#5B5F66;--cobalt:#1A4AC4;--sel:#E4EAFB;--head:#101216;--ctext:#E8EAEE;--cdim:#A3A8B1;--cline:#2A2D33;--raised:#1F2330}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.8 "Segoe UI",Tahoma,sans-serif}
+  main{max-width:980px;margin:auto;padding:32px 20px 64px}
+  h1{margin:0 0 4px} h2{margin:48px 0 8px;font-size:22px} p,ul{color:var(--dim)}
+  .win{direction:ltr;text-align:left;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card);margin:16px 0;font-size:14px;line-height:1.5}
+  .bar{background:var(--head);color:var(--ctext);padding:10px 16px;display:flex;justify-content:space-between;gap:12px}
+  .body{display:flex;min-height:200px}
+  .side{background:var(--head);color:var(--cdim);width:210px;flex:none;padding:12px}
+  .side b{display:block;color:var(--ctext);margin:10px 0 4px}
+  .side div{padding:4px 8px;border-radius:6px}.side .on{background:var(--raised);color:var(--ctext)}
+  .main{padding:16px;flex:1;min-width:0;background:var(--paper)}
+  .btn{display:inline-block;background:var(--cobalt);color:#fff;border-radius:6px;padding:5px 14px}
+  .ghost{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:4px 12px;background:var(--card)}
+  .dlg{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;max-width:420px;margin:auto}
+  .row{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0;gap:12px}
+  .glyphs{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:6px}
+  .glyphs span{background:var(--card);border:1px solid var(--line);border-radius:6px;height:52px;display:grid;place-items:center;font-size:24px}
+  .glyphs .on{background:var(--sel);border-color:var(--cobalt)}
+  .qr{width:150px;height:150px;margin:8px auto;border:2px dashed var(--dim);display:grid;place-items:center;color:var(--dim);text-align:center}
+  .menu{background:var(--card);border:1px solid var(--line);border-radius:8px;width:230px;padding:6px;margin-left:auto}
+  .menu div{padding:5px 10px}
+  table{width:100%;border-collapse:collapse;background:var(--card)}
+  td,th{border:1px solid var(--line);padding:8px 12px;text-align:right;vertical-align:top}
+  @media(max-width:600px){.side{display:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>FontCraft 1.5.0</h1>
+<p>تصميم للمراجعة. الرسومات تقريبية، ونصوص البرنامج بالإنجليزي زي ما هو. الأرقام والأسماء جواها أمثلة.</p>
+
+<h2>1. استيراد من FontBase</h2>
+<p>الزرار يظهر لو FontBase موجود. يعرض ملخص وإنت توافق. قراءة بس، والاستيراد مرتين مايكررش حاجة.</p>
+<div class="win">
+  <div class="bar"><span>FontCraft</span></div>
+  <div class="body">
+    <div class="side"><b>Sources</b><div>System</div><div>User installed</div><div>From FontBase</div><div class="on">Import from FontBase…</div><b>My collections</b><div>Favorites</div></div>
+    <div class="main"><div class="dlg">
+      <b>Import from FontBase</b>
+      <div class="row"><span>Folders → Sources</span><span>6</span></div>
+      <div class="row"><span>Collections → My collections</span><span>4</span></div>
+      <div class="row"><span>Favorites → "Favorites"</span><span>23 fonts</span></div>
+      <p>FontBase data is only read, never changed.</p>
+      <span class="btn">Import</span> <span class="ghost">Cancel</span>
+    </div></div>
+  </div>
+</div>
+
+<h2>2. الملفات المضغوطة (zip، rar، 7z)</h2>
+<p>تسحب الملف على النافذة أو تحطه في فولدر متضاف. يتفك لوحده بمكتبات فك جاهزة (أداة ويندوز مابتقراش الأسماء العربي) في فولدر خاص بـ FontCraft.</p>
+<div class="win">
+  <div class="bar"><span>FontCraft</span><span>+ Add folder &nbsp; Add fonts</span></div>
+  <div class="main">
+    <div class="row"><span>✓ Cairo-family.zip: added 8 styles</span></div>
+    <div class="row"><span>⚠ Locked.rar: needs a password, so it was skipped</span></div>
+  </div>
+</div>
+<ul><li>ملفات الخطوط بس هي اللي تطلع، مع حد أقصى للحجم.</li><li>الملف الأصلي مابيتلمسش، ومابيتفكش مرتين.</li></ul>
+
+<h2>3. التثبيت والخلفية</h2>
+<p>التحميل الأساسي هو <bdi>setup.exe</bdi>. دوسة X تخفي البرنامج جنب الساعة.</p>
+<div class="win">
+  <div class="main"><div class="menu"><div><b>Open FontCraft</b></div><div>☐ Start with Windows</div><div>Quit</div></div>
+  <div style="text-align:right;margin-top:6px"><span class="ghost">F &nbsp; 🔊 &nbsp; 11:30</span></div></div>
+</div>
+<ul><li>فتحه وهو شغال يظهر نفس النافذة.</li><li>النسخة المحمولة تتثبت على شريط المهام صح.</li><li>"Start with Windows" مقفول في الأول.</li></ul>
+
+<h2>4. Character map</h2>
+<p>تبويب في تفاصيل الخط، للستايل المختار. دوسة على الحرف تنسخه.</p>
+<div class="win">
+  <div class="bar"><span>Amiri · Regular</span><span>Styles &nbsp; <u>Characters</u></span></div>
+  <div class="main">
+    <div class="glyphs"><span>ا</span><span>ب</span><span class="on">ﷺ</span><span>﷽</span><span>A</span><span>g</span><span>&amp;</span><span>©</span><span>™</span><span>→</span><span>€</span><span>٤</span></div>
+    <p>Copied ﷺ &nbsp; U+FDFA</p>
+  </div>
+</div>
+
+<h2>5. الدعم من جوه البرنامج</h2>
+<div class="win">
+  <div class="main"><div class="dlg" style="text-align:center">
+    <b>Support FontCraft</b>
+    <div class="qr">InstaPay QR<br>(مكان الكود)</div>
+    <p>Scan with your phone</p>
+    <span class="ghost">Copy InstaPay link</span> <span class="btn">Buy Me a Coffee</span>
+  </div></div>
+</div>
+<ul><li>لازم تمسح الكود بموبايلك وتتأكد إنه رايح لحسابك قبل النشر.</li></ul>
+
+<h2>الحدود والترتيب</h2>
+<table>
+<tr><th>الحجم</th><td>نرفع الحد من <bdi>7.35</bdi> لـ <bdi>7.7 MiB</bdi> كتقدير، ونقيس الحقيقي. السرعة والذاكرة زي ما هما.</td></tr>
+<tr><th>ماك ولينكس</th><td>أيقونة الساعة لويندوز بس. فك rar و7z ممكن مايشتغلش عليهم، وتطلع رسالة.</td></tr>
+<tr><th>الترتيب</th><td>تجارب (داتا FontBase وفك الصيغ) ← التثبيت والخلفية ← المضغوط ← Character map ← الدعم ← الاستيراد ← تجهيز الإصدار.</td></tr>
+<tr><th>النشر</th><td>مفيش نشر من غير موافقتك.</td></tr>
+</table>
+</main>
+</body>
+</html>
