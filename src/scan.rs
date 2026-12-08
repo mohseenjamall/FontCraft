@@ -31,6 +31,10 @@ const EXTENSIONS: [&str; 4] = ["ttf", "otf", "ttc", "otc"];
 
 /// True when the path has a font extension, ignoring case.
 pub fn is_font_file(path: &Path) -> bool {
+    // `._name.otf` is macOS metadata that travels inside zips and copied folders, not a font.
+    if path.file_name().is_some_and(|n| n.to_string_lossy().starts_with("._")) {
+        return false;
+    }
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
 }
 
@@ -190,7 +194,7 @@ mod tests {
         for path in ["a.ttf", "b.OTF", "c.ttc", "d.Otc", "خط.ttf"] {
             assert!(is_font_file(Path::new(path)), "{path}");
         }
-        for path in ["a.txt", "font", "font.ttf.bak", "خط"] {
+        for path in ["a.txt", "font", "font.ttf.bak", "__MACOSX/._a.otf", "خط"] {
             assert!(!is_font_file(Path::new(path)), "{path}");
         }
     }
