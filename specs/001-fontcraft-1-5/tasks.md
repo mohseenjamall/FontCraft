@@ -7,7 +7,7 @@ Each task ends with `cargo test` passing. Commit per story on `release/1.5.0`. N
 
 ## Phase 2: Spikes (blocking; report to the owner)
 - [ ] T002 [P] Build sample zip, rar, 7z (Arabic names, nested folder, password, damaged) in tests/fixtures/ (rar must be made with WinRAR or supplied by the owner)
-- [ ] T003 Add `zip`, `sevenz-rust2`, `unrar`, `tray-icon` in Cargo.toml as a trial build (not committed); measure size, check CI targets and unrar license; owner approves the new size budget
+- [x] T003 Add `zip`, `sevenz-rust2`, `unrar`, `tray-icon` in Cargo.toml as a trial build (not committed); measure size, check CI targets and unrar license; owner approves the new size budget
 - [ ] T004 [P] Spike in src/tray.rs: hide the eframe window, then show it from a tray click and from a second process
 - [ ] T005 [P] Reproduce the blank pinned icon with the portable build; confirm the AppUserModelID cause
 

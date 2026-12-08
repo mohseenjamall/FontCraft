@@ -14,7 +14,7 @@ support card, FontBase import. Decisions in [research.md](research.md).
 - **Testing**: `cargo test` (139 pass at last gate), `bench.ps1`, `--screenshot`.
 - **Targets**: Windows 10/11; macOS and Linux keep building.
 - **Budgets**: ready <= 2.2 s (already 2.27-2.32 s: must not get worse), working set <= 110 MB
-  (104 now), binary currently 7,690,752 bytes with a 7,707,034 budget.
+  (104 now), binary budget 9,000,000 bytes (owner approved 2026-12-08, was 7,707,034).
 - **Size**: new dependencies will exceed that budget. Estimate 8.2 MiB, **not measured**; T003
   measures and the owner approves the new figure before story work.
 
@@ -23,7 +23,7 @@ support card, FontBase import. Decisions in [research.md](research.md).
 |---|---|
 | I. Never harm fonts | Pass: archives and FontBase read-only; extraction only into our folder |
 | II. No reinventing | Pass: libraries and platform features |
-| III. Budgets | **Open**: size budget needs the owner's approval after T003 |
+| III. Budgets | Size budget 9,000,000 bytes, approved by the owner after T003 |
 | IV. Tests | Pass: tasks include tests for archive, import, charmap, tray state |
 | V. Small modules | Pass: `archive.rs`, `tray.rs`, `charmap.rs`, `fontbase_import.rs` |
 
