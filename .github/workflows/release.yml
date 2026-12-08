@@ -47,7 +47,7 @@ jobs:
       - name: Zip the Windows build
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Compress-Archive -Path "dist/FontCraft-$env:VERSION-windows-x64.exe" -DestinationPath "dist/FontCraft-$env:VERSION-windows-x64.zip"
+        run: Compress-Archive -Path "dist/FontCraft-$env:VERSION-windows-x64.exe", THIRD-PARTY-LICENSES.md -DestinationPath "dist/FontCraft-$env:VERSION-windows-x64.zip"
       - name: Build the installer
         if: runner.os == 'Windows'
         shell: pwsh

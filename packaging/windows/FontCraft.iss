@@ -33,6 +33,8 @@ VersionInfoVersion={#AppVersion}
 
 [Files]
 Source: "{#SourceExe}"; DestDir: "{app}"; Flags: ignoreversion
+; The UnRAR license asks to travel with the program.
+Source: "..\..\THIRD-PARTY-LICENSES.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\FontCraft"; Filename: "{app}\fontcraft.exe"; AppUserModelID: "mohseenjamall.FontCraft"
@@ -51,7 +53,7 @@ procedure StopFontCraft;
 var
   Code: Integer;
 begin
-  Exec(ExpandConstant('{sys}	askkill.exe'), '/f /im fontcraft.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im fontcraft.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
