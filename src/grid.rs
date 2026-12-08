@@ -3,7 +3,7 @@ use std::ops::Range;
 
 use crate::theme::space;
 
-/// Which way the families are shown; the list is the default.
+/// Which way the families are shown; the grid is the default.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum View {
     List,
@@ -11,9 +11,9 @@ pub enum View {
 }
 
 impl View {
-    /// "grid" (any case, trimmed) is the grid; anything else is the list.
+    /// "list" (any case, trimmed) is the list; anything else is the grid.
     pub fn parse(s: &str) -> View {
-        if s.trim().eq_ignore_ascii_case("grid") { View::Grid } else { View::List }
+        if s.trim().eq_ignore_ascii_case("list") { View::List } else { View::Grid }
     }
 
     /// The stored form, also what `view.txt` holds.
@@ -69,8 +69,9 @@ mod tests {
     fn parse_is_forgiving() {
         assert_eq!(View::parse("grid"), View::Grid);
         assert_eq!(View::parse(" Grid\n"), View::Grid);
-        for s in ["", "list", "wide", "\u{0}"] {
-            assert_eq!(View::parse(s), View::List);
+        assert_eq!(View::parse(" List\n"), View::List);
+        for s in ["", "wide", "\u{0}"] {
+            assert_eq!(View::parse(s), View::Grid);
         }
         assert_eq!(View::parse(View::Grid.as_str()), View::Grid);
     }

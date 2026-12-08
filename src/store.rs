@@ -87,9 +87,9 @@ pub fn save_files(files: &[PathBuf]) {
     }
 }
 
-/// The view stored at `path`; a missing or unknown value means the list.
+/// The view stored at `path`; a missing or unknown value means the grid.
 pub fn read_view(path: &Path) -> View {
-    std::fs::read_to_string(path).map_or(View::List, |s| View::parse(&s))
+    std::fs::read_to_string(path).map_or(View::Grid, |s| View::parse(&s))
 }
 
 /// Writes `v` to `path`, creating its folder when needed.
@@ -100,9 +100,9 @@ pub fn write_view(path: &Path, v: View) {
     }
 }
 
-/// The view saved from last run, or the list when there is none.
+/// The view saved from last run, or the grid when there is none.
 pub fn load_view() -> View {
-    crate::platform::app_data_dir().map_or(View::List, |d| read_view(&d.join("view.txt")))
+    crate::platform::app_data_dir().map_or(View::Grid, |d| read_view(&d.join("view.txt")))
 }
 
 /// Remembers the view for the next run.
@@ -181,13 +181,13 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("fontcraft_view_{}", std::process::id()));
         let path = dir.join("view.txt");
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(read_view(&path), View::List, "a missing file is the list");
+        assert_eq!(read_view(&path), View::Grid, "a missing file is the grid");
         write_view(&path, View::Grid);
         assert_eq!(read_view(&path), View::Grid);
         write_view(&path, View::List);
         assert_eq!(read_view(&path), View::List);
         std::fs::write(&path, "\u{0}garbage\n").unwrap();
-        assert_eq!(read_view(&path), View::List, "an unknown value is the list");
+        assert_eq!(read_view(&path), View::Grid, "an unknown value is the grid");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

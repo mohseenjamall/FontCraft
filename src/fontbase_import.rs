@@ -82,7 +82,8 @@ fn interpret(values: &[Val]) -> Result<Found, String> {
         // Subfolders come with their top folder.
         if let Some(path) = folder.str("path").filter(|_| real && folder.str("parent").is_none()) {
             let path = full(path);
-            if path.is_dir() {
+            // Empty ones are leftovers (a "7zE…" folder from dragging out of 7-Zip).
+            if std::fs::read_dir(&path).is_ok_and(|mut entries| entries.next().is_some()) {
                 found.folders.push(path);
             }
         }
@@ -539,10 +540,11 @@ mod tests {
         let (data, root) = (base.join("IndexedDB"), base.join("FontBase"));
         let db = data.join("file__0.indexeddb.leveldb");
         let blobs = data.join("file__0.indexeddb.blob/1/00");
-        for dir in [&db, &blobs, &root.join("مجلد")] {
+        for dir in [&db, &blobs, &root.join("مجلد"), &root.join("empty")] {
             std::fs::create_dir_all(dir).unwrap();
         }
         std::fs::write(root.join("loose.ttf"), b"not a real font").unwrap();
+        std::fs::write(root.join("مجلد/a.ttf"), b"not a real font").unwrap();
 
         let text = |s: &str| string(s);
         let collection = |name: &str, kind: &str, ids: &[&str]| {
@@ -561,6 +563,7 @@ mod tests {
             ("a", folder("/مجلد", b'F')),
             ("b", folder("/gone", b'F')),
             ("c", folder("/virtual", b'T')),
+            ("d", folder("/empty", b'F')),
         ]));
         let packed = snap::raw::Encoder::new().compress_vec(&folders).unwrap();
         std::fs::write(blobs.join("a"), [vec![0xff, 0x11, 0x02], packed].concat()).unwrap();
