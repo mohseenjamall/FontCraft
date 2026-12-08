@@ -204,7 +204,11 @@ pub fn spawn_install(u: Update, ctx: egui::Context) -> Receiver<Result<(), Strin
 /// Starts the (now updated) program again; the caller then closes this window.
 pub fn restart() -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| format!("couldn't find FontCraft: {e}"))?;
-    Command::new(exe).spawn().map(drop).map_err(|e| format!("updated, but couldn't restart: {e}"))
+    Command::new(exe).spawn().map_err(|e| format!("updated, but couldn't restart: {e}"))?;
+    // The close that follows must end this copy, not hide it.
+    #[cfg(windows)]
+    crate::tray::allow_quit();
+    Ok(())
 }
 
 /// Opens a release page in the default browser.

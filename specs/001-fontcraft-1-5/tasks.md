@@ -8,17 +8,17 @@ Each task ends with `cargo test` passing. Commit per story on `release/1.5.0`. N
 ## Phase 2: Spikes (blocking; report to the owner)
 - [ ] T002 [P] Build sample zip, rar, 7z (Arabic names, nested folder, password, damaged) in tests/fixtures/ (rar must be made with WinRAR or supplied by the owner)
 - [x] T003 Add `zip`, `sevenz-rust2`, `unrar`, `tray-icon` in Cargo.toml as a trial build (not committed); measure size, check CI targets and unrar license; owner approves the new size budget
-- [ ] T004 [P] Spike in src/tray.rs: hide the eframe window, then show it from a tray click and from a second process
+- [x] T004 [P] Spike in src/tray.rs: hide the eframe window, then show it from a tray click and from a second process
 - [ ] T005 [P] Reproduce the blank pinned icon with the portable build; confirm the AppUserModelID cause
 
 ## Phase 3: US1 - Opens like a real app (MVP)
 **Test**: quickstart.md steps 3-4.
-- [ ] T006 [US1] Set the AppUserModelID only when installed, in src/main.rs `set_app_id`, with a test
-- [ ] T007 [US1] Single instance (named mutex, show existing window) in src/tray.rs; `--screenshot` exempt
-- [ ] T008 [US1] Tray icon and menu; X hides on Windows; wire in src/main.rs
-- [ ] T009 [US1] "Start with Windows" (Run key) and `--hidden` in src/tray.rs, with a test of the value written
-- [ ] T010 [US1] Release the single-instance lock before `restart` in src/update.rs; test the update restart by hand
-- [ ] T011 [US1] Make install-over and uninstall quit a hidden FontCraft, and remove the Run value on uninstall, in packaging/windows/FontCraft.iss
+- [x] T006 [US1] Set the AppUserModelID only when installed, in src/main.rs `set_app_id`, with a test
+- [x] T007 [US1] Single instance (named mutex, show existing window) in src/tray.rs; `--screenshot` exempt
+- [x] T008 [US1] Tray icon and menu; X hides on Windows; wire in src/main.rs
+- [x] T009 [US1] "Start with Windows" (Run key) and `--hidden` in src/tray.rs, with a test of the value written
+- [x] T010 [US1] Release the single-instance lock before `restart` in src/update.rs; test the update restart by hand
+- [x] T011 [US1] Make install-over and uninstall quit a hidden FontCraft, and remove the Run value on uninstall, in packaging/windows/FontCraft.iss
 
 ## Phase 4: US2 - Compressed fonts
 **Test**: quickstart.md step 5.

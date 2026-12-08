@@ -41,6 +41,31 @@ Name: "{autodesktop}\FontCraft"; Filename: "{app}\fontcraft.exe"; Tasks: desktop
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
 
+[Registry]
+; "Start with Windows" is written by the app; take it away with the app.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "FontCraft"; Flags: dontcreatekey uninsdeletevalue
+
+[Code]
+// Closing the window only hides FontCraft, so end it before its file is replaced or removed.
+procedure StopFontCraft;
+var
+  Code: Integer;
+begin
+  Exec(ExpandConstant('{sys}	askkill.exe'), '/f /im fontcraft.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  StopFontCraft;
+  Result := '';
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  StopFontCraft;
+  Result := True;
+end;
+
 [Run]
 Filename: "{app}\fontcraft.exe"; Description: "Launch FontCraft"; Flags: postinstall skipifsilent nowait
 

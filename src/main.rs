@@ -17,6 +17,8 @@ mod scan;
 mod store;
 mod support;
 mod theme;
+#[cfg(windows)]
+mod tray;
 mod update;
 mod whats_new;
 mod widgets;
@@ -40,11 +42,30 @@ struct Shot {
 struct Runner {
     app: app::FontApp,
     shot: Option<Shot>,
+    /// Frames left before a `--hidden` start puts its window away.
+    hide_in: u8,
+    #[cfg(windows)]
+    _tray: Option<tray_icon::TrayIcon>,
 }
 
 impl eframe::App for Runner {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.app.ui(ui, frame);
+        #[cfg(windows)]
+        {
+            let ctx = ui.ctx();
+            if ctx.input(|i| i.viewport().close_requested()) && tray::close_hides() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                tray::hide();
+            }
+            if self.hide_in > 0 {
+                self.hide_in -= 1;
+                ctx.request_repaint();
+                if self.hide_in == 0 {
+                    tray::hide();
+                }
+            }
+        }
         let Some(shot) = &mut self.shot else { return };
         let ctx = ui.ctx().clone();
         ctx.request_repaint();
@@ -74,11 +95,21 @@ fn save_png(img: &egui::ColorImage, path: &std::path::Path) -> Result<(), Box<dy
     Ok(())
 }
 
+/// The installer's uninstaller sits beside an installed copy.
+#[cfg(windows)]
+fn is_installed(exe: &std::path::Path) -> bool {
+    exe.with_file_name("unins000.exe").is_file()
+}
+
 #[cfg(windows)]
 fn set_app_id() {
     use windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
     // SAFETY: passing a valid NUL-terminated UTF-16 string for the AppUserModelID.
     let app_id: Vec<u16> = "mohseenjamall.FontCraft".encode_utf16().chain(Some(0)).collect();
+    // A portable copy has no shortcut carrying this ID, so pinning it gave a blank, dead icon.
+    if !std::env::current_exe().is_ok_and(|exe| is_installed(&exe)) {
+        return;
+    }
     let hr = unsafe { SetCurrentProcessExplicitAppUserModelID(app_id.as_ptr()) };
     if hr < 0 {
         eprintln!("SetCurrentProcessExplicitAppUserModelID failed: HRESULT = 0x{hr:08X}");
@@ -109,6 +140,18 @@ fn main() -> eframe::Result {
 
     // Shows the current version's "What's new" banner, for screenshots.
     let whats_new = args.iter().any(|a| a == "--whats-new");
+
+    // Start by the clock only (used by "Start with Windows").
+    let hidden = args.iter().any(|a| a == "--hidden");
+    // One running copy; screenshot checks are left alone.
+    #[cfg(windows)]
+    let instance = match &shot_path {
+        Some(_) => None,
+        None => match tray::claim() {
+            Some(instance) => Some(instance),
+            None => return Ok(()),
+        },
+    };
 
     // Window size for screenshots, e.g. `--size 720x480` (checks the narrow layout).
     let size = arg("--size")
@@ -161,7 +204,36 @@ fn main() -> eframe::Result {
             if let Some(name) = select {
                 app.open_family(name);
             }
-            Ok(Box::new(Runner { app, shot }))
+            #[cfg(windows)]
+            let tray = instance.and_then(|instance| {
+                tray::install(cc, instance, support::app_icon(), hidden)
+                    .map_err(|e| eprintln!("no icon by the clock: {e}"))
+                    .ok()
+            });
+            Ok(Box::new(Runner {
+                app,
+                shot,
+                #[cfg(windows)]
+                hide_in: if hidden && tray.is_some() { 2 } else { 0 },
+                #[cfg(not(windows))]
+                hide_in: 0,
+                #[cfg(windows)]
+                _tray: tray,
+            }))
         }),
     )
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    #[test]
+    fn only_a_copy_beside_its_uninstaller_counts_as_installed() {
+        let dir = std::env::temp_dir().join(format!("fontcraft-installed-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("fontcraft.exe");
+        assert!(!super::is_installed(&exe));
+        std::fs::write(dir.join("unins000.exe"), b"").unwrap();
+        assert!(super::is_installed(&exe));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
