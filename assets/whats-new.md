@@ -1,3 +1,10 @@
+## 1.5.0
+- Closing the window now keeps FontCraft by the clock; Quit it there, or let it start with Windows
+- Add .zip, .rar and .7z files: the fonts inside are unpacked for you
+- A new Characters tab shows every character in a font; click one to copy it
+- Import your folders, collections and favorites from FontBase
+- Support FontCraft from inside the app, with an InstaPay QR code
+
 ## 1.4.1
 - My collections: group fonts your own way from the sidebar
 - Right-click a font, or use Add to collection, to put it in or take it out

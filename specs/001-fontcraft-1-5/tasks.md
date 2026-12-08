@@ -26,7 +26,7 @@ Each task ends with `cargo test` passing. Commit per story on `release/1.5.0`. N
 - [x] T013 [US2] Implement extraction in src/archive.rs per data-model.md
 - [x] T014 [US2] Dropped and picked archives go through src/added.rs on a background thread; update the notice and the file dialog filter
 - [x] T015 [US2] Archives in added folders are extracted during the scan in src/scan.rs; check those fonts can be turned on and off
-- [ ] T016 [US2] Rescan added folders when shown from the tray, in src/app.rs, without duplicating faces (test)
+- [x] T016 [US2] Rescan added folders when shown from the tray, in src/app.rs, without duplicating faces (test)
 
 ## Phase 5: US3 - Character map
 **Test**: quickstart.md step 6.
@@ -46,8 +46,8 @@ Each task ends with `cargo test` passing. Commit per story on `release/1.5.0`. N
 - [x] T024 [US5] Button (only when FontBase data exists), summary and confirm in src/app.rs
 
 ## Phase 8: Release prep (no publishing without the owner's OK)
-- [ ] T025 [P] Version 1.5.0 in Cargo.toml; 3-6 bullets in assets/whats-new.md
-- [ ] T026 [P] README.md (new features, fix "Not in version 1") and site/ (setup.exe as main download)
+- [x] T025 [P] Version 1.5.0 in Cargo.toml; 3-6 bullets in assets/whats-new.md
+- [x] T026 [P] README.md (new features, fix "Not in version 1") and site/ (setup.exe as main download)
 - [ ] T027 Run quickstart.md; record results in GATES-1.5.0.md
 - [ ] T028 After the owner releases: winget manifest via scripts/winget-manifest.mjs
 

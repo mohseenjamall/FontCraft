@@ -3,7 +3,7 @@
 A fast, native font browser for Windows, macOS and Linux. See every font on your computer, each previewed in its
 own typeface, with your own text and size, without a heavy web-based app.
 
-Version 1.4.1
+Version 1.5.0
 
 ## Features
 
@@ -13,6 +13,13 @@ Version 1.4.1
   The grid cards show your text too, each in its own font.
 - **Add single fonts.** Use **Add fonts**, or drop files on the window. FontCraft only remembers where they
   are; it never copies, moves or deletes them.
+- **Compressed fonts.** Add or drop a `.zip`, `.rar` or `.7z`, or keep one in an added folder, and its fonts
+  are unpacked into FontCraft's own data folder. The archive is not changed. Password-protected ones are skipped.
+- **Character map.** The **Characters** tab shows every character in a font; click one to copy it.
+- **Import from FontBase** (Windows). Brings over your folders, collections and favorites, after showing you
+  what it will add. FontBase is only read. Collections hold whole families, so one favorite style adds its family.
+- **Stays ready** (Windows). Closing the window keeps FontCraft by the clock. Quit from the icon's menu, where
+  you can also choose **Start with Windows**.
 - **Dark mode.** FontCraft follows your system light or dark setting.
 - **Right sample for each script.** A font that has no Latin letters shows a sample in its own
   writing system: Chinese, Japanese, Arabic, Hebrew, Devanagari, Thai and others.
@@ -163,13 +170,14 @@ Written in Rust with [egui/eframe](https://github.com/emilk/egui) for the window
 [ttf-parser](https://github.com/harfbuzz/ttf-parser) to read font names. `MECHANICS.md` lists the
 rules and numbers it follows and where each one came from.
 
-## Not in version 1
+## Not yet
 
-Collections and tags, the character map, OpenType feature controls and variable-font sliders.
+Tags, OpenType feature controls and variable-font sliders.
 
 ## License
 
-FontCraft is released under the [MIT license](LICENSE). The bundled UI fonts (Archivo, IBM Plex Mono) are under the SIL Open Font License.
+FontCraft is released under the [MIT license](LICENSE). `.rar` files are read with UnRAR, under its own license (see
+[THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md)). The bundled UI fonts (Archivo, IBM Plex Mono) are under the SIL Open Font License.
 
 ## Support
 
