@@ -22,10 +22,10 @@ Each task ends with `cargo test` passing. Commit per story on `release/1.5.0`. N
 
 ## Phase 4: US2 - Compressed fonts
 **Test**: quickstart.md step 5.
-- [ ] T012 [US2] Failing tests in src/archive.rs: each format, Arabic names, `..` entries stay inside, limits, password, damaged, no second extraction
-- [ ] T013 [US2] Implement extraction in src/archive.rs per data-model.md
-- [ ] T014 [US2] Dropped and picked archives go through src/added.rs on a background thread; update the notice and the file dialog filter
-- [ ] T015 [US2] Archives in added folders are extracted during the scan in src/scan.rs; check those fonts can be turned on and off
+- [x] T012 [US2] Failing tests in src/archive.rs: each format, Arabic names, `..` entries stay inside, limits, password, damaged, no second extraction
+- [x] T013 [US2] Implement extraction in src/archive.rs per data-model.md
+- [x] T014 [US2] Dropped and picked archives go through src/added.rs on a background thread; update the notice and the file dialog filter
+- [x] T015 [US2] Archives in added folders are extracted during the scan in src/scan.rs; check those fonts can be turned on and off
 - [ ] T016 [US2] Rescan added folders when shown from the tray, in src/app.rs, without duplicating faces (test)
 
 ## Phase 5: US3 - Character map

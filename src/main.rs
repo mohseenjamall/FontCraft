@@ -1,5 +1,6 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 mod activate;
+mod archive;
 mod charmap;
 // Built on every OS so its file logic is tested on Windows too; only used on macOS and Linux.
 mod activate_unix;

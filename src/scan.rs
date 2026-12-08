@@ -88,6 +88,17 @@ fn walk(dir: &Path, source: usize, out: &mut Vec<(usize, PathBuf)>, seen: &mut H
             }
         } else if is_font_file(&path) {
             out.push((source, path));
+        } else if crate::archive::format_of(&path).is_some() {
+            match crate::archive::extract_fonts(&path) {
+                Ok(extraction) => {
+                    for font in extraction.fonts {
+                        out.push((source, font));
+                    }
+                }
+                // A damaged or password-protected archive in a folder is skipped quietly; the
+                // scan keeps going. Dropped or picked archives report through `added.rs` instead.
+                Err(e) => eprintln!("FontCraft: skipping archive {}: {e}", path.display()),
+            }
         }
     }
 }
@@ -196,6 +207,33 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(out.len(), 1);
         assert!(out[0].1.ends_with("a.ttf"));
+    }
+
+    #[test]
+    fn scan_extracts_fonts_from_an_archive_in_the_folder() {
+        let root = std::env::temp_dir().join(format!("fontcraft-scan-root-{:?}-{:?}", std::process::id(), std::thread::current().id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::copy(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join("fonts.zip"),
+            root.join("fonts.zip"),
+        )
+        .unwrap();
+        let mut out = Vec::new();
+        collect_files(&root, 0, &mut out);
+        let _ = std::fs::remove_dir_all(&root);
+        let names: Vec<_> = out.iter().map(|(_, p)| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        // Every font in the archive is listed under the folder's source, base name only.
+        assert_eq!(out.len(), 9, "{names:?}");
+        assert!(out.iter().all(|(s, _)| *s == 0));
+        assert!(names.iter().any(|n| n == "نص عربي.ttf"));
+        assert!(names.iter().any(|n| n == "_CON.ttf"));
+        assert!(names.iter().any(|n| n == "evil.ttf"));
+        assert!(!names.iter().any(|n| n.contains('\\') || n.contains('/') || n.contains("..")));
+        // Extracted fonts are real files that can be turned on and off like any other file.
+        for (_, path) in &out {
+            assert!(path.is_file());
+        }
     }
 
     #[cfg(unix)]

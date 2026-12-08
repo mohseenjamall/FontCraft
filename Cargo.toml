@@ -12,6 +12,9 @@ rfd = "0.18.0"
 self-replace = "1.5.1"
 sha2 = "0.11.1"
 ttf-parser = { version = "0.25.1", default-features = false, features = ["std", "variable-fonts"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2"] }
+sevenz-rust2 = { version = "0.27.0", default-features = false, features = ["deflate"] }
+unrar = "0.5.8"
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 eframe = { version = "0.37.0", default-features = false, features = ["x11", "wayland"] }

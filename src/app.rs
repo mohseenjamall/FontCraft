@@ -142,6 +142,9 @@ pub struct FontApp {
     store: PathBuf,
     /// Last activation error, shown under the toggle until clicked away.
     pub(crate) notice: Option<String>,
+    /// Fonts extracted from dropped or picked archives, and extraction errors, delivered from
+    /// background threads.
+    pub(crate) archive_import: Option<crate::added::ArchiveChannel>,
     /// A bulk run waiting for a yes (`true` = turn on) and the families it would cover.
     pending_bulk: Option<(bool, Vec<usize>)>,
     /// What the last bulk run did, shown in the bulk bar until clicked away.
@@ -222,6 +225,7 @@ impl FontApp {
             fontbase_files: fontbase_files(&store),
             store,
             notice: None,
+            archive_import: None,
             pending_bulk: None,
             bulk_note: None,
             bulk_cache: None,
@@ -680,6 +684,7 @@ impl eframe::App for FontApp {
         self.frames += 1;
         self.loader.pump(&ctx);
         self.receive_faces();
+        self.receive_archives();
         let dropped: Vec<PathBuf> =
             ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         if !dropped.is_empty() {
@@ -930,7 +935,10 @@ impl FontApp {
                             }
                             if widgets::ghost_button(ui, "Add fonts").clicked()
                                 && let Some(files) = rfd::FileDialog::new()
-                                    .add_filter("Fonts", &["ttf", "otf", "ttc", "otc"])
+                                    .add_filter(
+                                        "Fonts and archives",
+                                        &["ttf", "otf", "ttc", "otc", "zip", "rar", "7z"],
+                                    )
                                     .pick_files()
                             {
                                 self.add_files(files);
@@ -1516,6 +1524,7 @@ pub(crate) mod tests {
                 update_error: None,
                 installing: None,
                 art: None,
+                archive_import: None,
                 frames: 0,
             }
         }
