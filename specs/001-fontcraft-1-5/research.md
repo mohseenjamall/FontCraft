@@ -29,3 +29,17 @@
 
 ## Support QR
 - A PNG generated once at development time and embedded; no QR library in the app.
+
+## T021 spike: reading FontBase data (2026-12-08, FontBase 2026.7.0)
+
+Source: `%APPDATA%\FontBase\IndexedDB\` (read a copy only).
+- `file__0.indexeddb.leveldb`: SSTables (snappy blocks) + log. Data keys start `00 01 01 01`; the value is
+  a varint version then a V8 serialized object (`ff 0f`).
+- Large values are files in `file__0.indexeddb.blob`: `ff 11 02` + raw snappy of the same V8 format.
+- `fontbase_collectionsAll`: `{id: {id, name, type, query: {ids}}}`; built-ins are `type: "default"`,
+  Favorites is `type: "favorites"`.
+- `fontbase_foldersAll`: `{id: {name, path, type, virtual, parent, fonts}}`; skip `virtual` and
+  `webfonts`; paths starting `/` are relative to `fontbase_settings.rootFolder`.
+- `fontbase_fontsAll`: `{postScriptName: {fontFamilyName, ...}}`; `fontbase_pathsAll`: `{path: {id, ...}}`.
+- Not verified: what `query.ids` holds (the owner has no collections or favorites yet) and how a folder
+  outside rootFolder is written. Needs a sample before T022.
