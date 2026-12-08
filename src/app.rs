@@ -7,6 +7,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use eframe::egui::{self, Color32, FontId, RichText};
 
 use crate::activate;
+use crate::charmap;
 use crate::collections::Collection;
 use crate::fonts::FontLoader;
 use crate::grid;
@@ -107,6 +108,10 @@ pub struct FontApp {
     pub(crate) faces: Vec<Face>,
     pub(crate) families: Vec<Family>,
     loader: FontLoader,
+    /// Cached character lists for the faces shown in the Characters tab.
+    charmap: charmap::Charmap,
+    /// Which tab of the details panel is open: 0 = Styles, 1 = Characters.
+    charmap_tab: usize,
     text: String,
     size: f32,
     search: String,
@@ -197,6 +202,8 @@ impl FontApp {
             faces: Vec::new(),
             families: Vec::new(),
             loader: FontLoader::new(),
+            charmap: charmap::Charmap::new(),
+            charmap_tab: 0,
             text: String::new(),
             size: SIZE_DEFAULT,
             search: String::new(),
@@ -1398,27 +1405,53 @@ impl FontApp {
                     }
                 }
                 ui.separator();
-                egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                    for (k, face) in faces.iter().enumerate() {
-                        let fam = self.loader.family(face);
-                        let label = RichText::new(&face.style).size(22.0);
-                        let label = match fam { Some(f) => label.family(f), None => label.color(color::canvas_line()) };
-                        if ui.selectable_label(self.selected_face == k, label).clicked() {
-                            self.selected_face = k;
-                        }
-                    }
-                    ui.add_space(16.0);
-                    widgets::paper_section_label(ui, "Waterfall");
-                    let face = &faces[self.selected_face.min(faces.len() - 1)];
-                    let sample = self.sample(face);
-                    if let Some(f) = self.loader.family(face) {
-                        for size in WATERFALL {
-                            let d = pick_font(ui.ctx(), f.clone(), &sample, size, color::ink());
-                            ui.label(RichText::new(format!("{size} px")).font(FontId::new(theme::size::META, theme::mono())).color(color::ink_muted()));
-                            ui.add(egui::Label::new(RichText::new(&sample).font(d.font).color(d.color)).wrap());
-                        }
+                let mut tab = self.charmap_tab;
+                ui.horizontal(|ui| {
+                    if let Some(t) = widgets::segmented(ui, &["Styles", "Characters"], tab) {
+                        tab = t;
                     }
                 });
+                self.charmap_tab = tab;
+                ui.add_space(theme::space::S);
+                match tab {
+                    0 => {
+                        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                            for (k, face) in faces.iter().enumerate() {
+                                let fam = self.loader.family(face);
+                                let label = RichText::new(&face.style).size(22.0);
+                                let label = match fam {
+                                    Some(f) => label.family(f),
+                                    None => label.color(color::canvas_line()),
+                                };
+                                if ui.selectable_label(self.selected_face == k, label).clicked() {
+                                    self.selected_face = k;
+                                }
+                            }
+                            ui.add_space(16.0);
+                            widgets::paper_section_label(ui, "Waterfall");
+                            let face = &faces[self.selected_face.min(faces.len() - 1)];
+                            let sample = self.sample(face);
+                            if let Some(f) = self.loader.family(face) {
+                                for size in WATERFALL {
+                                    let d = pick_font(ui.ctx(), f.clone(), &sample, size, color::ink());
+                                    ui.label(RichText::new(format!("{size} px")).font(FontId::new(theme::size::META, theme::mono())).color(color::ink_muted()));
+                                    ui.add(egui::Label::new(RichText::new(&sample).font(d.font).color(d.color)).wrap());
+                                }
+                            }
+                        });
+                    }
+                    _ => {
+                        let ctx = ui.ctx().clone();
+                        charmap::characters_tab(
+                            ui,
+                            &faces,
+                            self.selected_face,
+                            &mut self.loader,
+                            &mut self.charmap,
+                            &ctx,
+                        );
+                    }
+                }
             });
         if remove {
             self.remove_added_family(&name);
@@ -1454,6 +1487,8 @@ pub(crate) mod tests {
                 families: group(&faces),
                 faces,
                 loader: FontLoader::new(),
+                charmap: charmap::Charmap::new(),
+                charmap_tab: 0,
                 text: String::new(),
                 size: SIZE_DEFAULT,
                 search: String::new(),

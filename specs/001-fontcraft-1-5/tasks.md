@@ -3,7 +3,7 @@
 Each task ends with `cargo test` passing. Commit per story on `release/1.5.0`. No push.
 
 ## Phase 1: Setup
-- [ ] T001 Record the baseline: `cargo test`, `cargo build --release`, `bench.ps1`, binary size, in GATES-1.5.0.md
+- [x] T001 Record the baseline: `cargo test`, `cargo build --release`, `bench.ps1`, binary size, in GATES-1.5.0.md
 
 ## Phase 2: Spikes (blocking; report to the owner)
 - [ ] T002 [P] Build sample zip, rar, 7z (Arabic names, nested folder, password, damaged) in tests/fixtures/ (rar must be made with WinRAR or supplied by the owner)
@@ -30,8 +30,8 @@ Each task ends with `cargo test` passing. Commit per story on `release/1.5.0`. N
 
 ## Phase 5: US3 - Character map
 **Test**: quickstart.md step 6.
-- [ ] T017 [US3] Test and implement listing a face's characters in src/charmap.rs
-- [ ] T018 [US3] Characters tab with visible-rows-only grid, click to copy, U+XXXX; wire into `details` in src/app.rs
+- [x] T017 [US3] Test and implement listing a face's characters in src/charmap.rs
+- [x] T018 [US3] Characters tab with visible-rows-only grid, click to copy, U+XXXX; wire into `details` in src/app.rs
 
 ## Phase 6: US4 - Support card
 **Test**: quickstart.md step 7.
