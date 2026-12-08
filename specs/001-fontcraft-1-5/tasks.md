@@ -40,10 +40,10 @@ Each task ends with `cargo test` passing. Commit per story on `release/1.5.0`. N
 
 ## Phase 7: US5 - FontBase import
 **Test**: quickstart.md step 8.
-- [ ] T021 [US5] Spike: read folders, collections, favorites from a COPY of FontBase data; **stop and ask the owner if it cannot be read reliably**
-- [ ] T022 [US5] Failing tests with a small made-up fixture in src/fontbase_import.rs: counts, merge, second import adds nothing
-- [ ] T023 [US5] Implement the reader and merge in src/fontbase_import.rs
-- [ ] T024 [US5] Button (only when FontBase data exists), summary and confirm in src/app.rs
+- [x] T021 [US5] Spike: read folders, collections, favorites from a COPY of FontBase data; **stop and ask the owner if it cannot be read reliably**
+- [x] T022 [US5] Failing tests with a small made-up fixture in src/fontbase_import.rs: counts, merge, second import adds nothing
+- [x] T023 [US5] Implement the reader and merge in src/fontbase_import.rs
+- [x] T024 [US5] Button (only when FontBase data exists), summary and confirm in src/app.rs
 
 ## Phase 8: Release prep (no publishing without the owner's OK)
 - [ ] T025 [P] Version 1.5.0 in Cargo.toml; 3-6 bullets in assets/whats-new.md

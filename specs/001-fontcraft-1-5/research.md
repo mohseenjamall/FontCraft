@@ -43,3 +43,5 @@ Source: `%APPDATA%\FontBase\IndexedDB\` (read a copy only).
 - `fontbase_fontsAll`: `{postScriptName: {fontFamilyName, ...}}`; `fontbase_pathsAll`: `{path: {id, ...}}`.
 - Not verified: what `query.ids` holds (the owner has no collections or favorites yet) and how a folder
   outside rootFolder is written. Needs a sample before T022.
+
+**Verified 2026-12-08**: `query.ids` of collections and Favorites are PostScript names. Family names are read from the font files, because FontBase's `fontFamilyName` differs from the name table.

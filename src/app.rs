@@ -165,6 +165,9 @@ pub struct FontApp {
     /// The InstaPay QR while the support window is open.
     support_qr: Option<egui::TextureHandle>,
     support_error: Option<String>,
+    /// FontBase's data folder when there is one, and what an import would bring while it asks.
+    pub(crate) fontbase_data: Option<PathBuf>,
+    pub(crate) fontbase_offer: Option<Result<crate::fontbase_import::Found, String>>,
     pub frames: u32,
 }
 
@@ -239,6 +242,8 @@ impl FontApp {
             installing: None,
             support_qr: None,
             support_error: None,
+            fontbase_data: crate::fontbase_import::data_dir(),
+            fontbase_offer: None,
             art: Some(ctx.load_texture("app-art", crate::support::art_image(), egui::TextureOptions::LINEAR)),
             frames: 0,
         }
@@ -506,7 +511,7 @@ impl FontApp {
         true
     }
 
-    fn add_folder(&mut self, dir: PathBuf) {
+    pub(crate) fn add_folder(&mut self, dir: PathBuf) {
         if self.sources.iter().any(|(_, p)| *p == dir) {
             return;
         }
@@ -716,6 +721,7 @@ impl eframe::App for FontApp {
         {
             self.support_qr = None;
         }
+        self.fontbase_dialog(&ctx);
         self.whats_new_banner(ui);
         self.list(ui);
     }
@@ -952,6 +958,11 @@ impl FontApp {
                                     .pick_files()
                             {
                                 self.add_files(files);
+                            }
+                            if let Some(data) = &self.fontbase_data
+                                && widgets::ghost_button(ui, "Import from FontBase").clicked()
+                            {
+                                self.fontbase_offer = Some(crate::fontbase_import::read(data));
                             }
                         });
                     });
@@ -1541,6 +1552,8 @@ pub(crate) mod tests {
                 art: None,
                 support_qr: None,
                 support_error: None,
+                fontbase_data: None,
+                fontbase_offer: None,
                 archive_import: None,
                 frames: 0,
             }

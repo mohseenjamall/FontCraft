@@ -165,6 +165,19 @@ impl Mine {
         self.groups[i].families.contains(&family.to_lowercase())
     }
 
+    /// How many of `families` the collection called `name` lacks; `None` when there is no such one.
+    pub fn missing(&self, name: &str, families: &[String]) -> Option<usize> {
+        let i = position(&self.groups, &sanitize_name(name))?;
+        Some(families.iter().filter(|f| !self.contains(i, f)).count())
+    }
+
+    /// Adds `families` to the collection called `name`, creating it when needed. Nothing is removed.
+    pub fn merge(&mut self, name: &str, families: &[String]) {
+        let name = sanitize_name(name);
+        let Some(i) = position(&self.groups, &name).or_else(|| self.create(&name).ok()) else { return };
+        self.groups[i].families.extend(families.iter().map(|f| f.to_lowercase()));
+    }
+
     /// Returns the default path for the collections file.
     pub fn default_path() -> PathBuf {
         platform::app_data_dir()

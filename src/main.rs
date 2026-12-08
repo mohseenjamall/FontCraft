@@ -9,6 +9,7 @@ mod app;
 mod collections;
 mod disabled;
 mod fonts;
+mod fontbase_import;
 mod my_collections;
 mod grid;
 mod platform;

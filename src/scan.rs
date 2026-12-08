@@ -131,6 +131,15 @@ fn faces_in_file(path: &Path, source: usize) -> Vec<Face> {
         .collect()
 }
 
+/// The family of the face in this file with this PostScript name.
+pub fn family_of(path: &Path, postscript: &str) -> Option<String> {
+    let data = std::fs::read(path).ok()?;
+    (0..ttf_parser::fonts_in_collection(&data).unwrap_or(1)).find_map(|index| {
+        let face = ttf_parser::Face::parse(&data, index).ok()?;
+        (name(&face, 6)? == postscript).then(|| name(&face, 16).or_else(|| name(&face, 1)))?
+    })
+}
+
 /// Reads one name-table entry, preferring US English.
 fn name(face: &ttf_parser::Face, id: u16) -> Option<String> {
     let mut fallback = None;
@@ -187,6 +196,14 @@ mod tests {
         let (_, dir) = system_folders().into_iter().next().expect("windows fonts folder");
         let faces = faces_in_file(&dir.join("arial.ttf"), 0);
         assert!(faces.iter().any(|f| f.family == "Arial" && f.weight == 400 && !f.italic));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn family_of_matches_the_postscript_name() {
+        let (_, dir) = system_folders().into_iter().next().expect("windows fonts folder");
+        assert_eq!(family_of(&dir.join("arial.ttf"), "ArialMT"), Some("Arial".into()));
+        assert_eq!(family_of(&dir.join("arial.ttf"), "Other"), None);
     }
 
     #[test]
