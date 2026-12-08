@@ -25,7 +25,7 @@ Version 1.5.0
   writing system: Chinese, Japanese, Arabic, Hebrew, Devanagari, Thai and others.
 - **Family details.** Click a family to see every style and a waterfall at 72, 48, 24 and 14 px.
 - **Search and filter** by name or by where the fonts are stored.
-- **My collections.** Make your own groups with **New collection**. Right-click a font (or use **Add to
+- **My collections.** Make your own groups with the **+** next to **My collections**. Right-click a font (or use **Add to
   collection** in its details) to put it in or take it out. Right-click a collection to rename or delete it;
   the fonts themselves are never touched. Turn on / off works on a whole collection.
 - **Turn fonts on and off.** Flick the switch on any row or card, or use **Turn on N** / **Turn off N** above the list to change every family shown (a search or a collection narrows it). The details panel has the same button. It works for fonts
@@ -38,7 +38,7 @@ Version 1.5.0
   off a FontBase font, FontBase may still show it as on until you open it there. On macOS, fonts
   FontCraft did not link itself stay locked. On Linux, a running app may need a restart before it
   sees a change.
-- **Your folders are remembered.** Folders you add with **+ Add folder** come back the next time you
+- **Your folders are remembered.** Folders you add with **+ Add fonts** > **Add folder** come back the next time you
   open FontCraft.
 - **Update notice.** Each time FontCraft starts it checks, in the background, whether a newer
   release is on GitHub. If there is one, a cobalt bar across the top says "FontCraft <version> is available." with a

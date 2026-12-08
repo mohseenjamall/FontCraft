@@ -1,4 +1,4 @@
-//! The support window (InstaPay and Buy Me a Coffee) and the app picture (window icon and support card).
+//! The support window (InstaPay and Buy Me a Coffee) and the app picture (window icon).
 use std::process::Command;
 
 use eframe::egui;
@@ -17,11 +17,6 @@ fn art() -> image::RgbaImage {
 pub fn app_icon() -> egui::IconData {
     let img = art();
     egui::IconData { width: img.width(), height: img.height(), rgba: img.into_raw() }
-}
-
-pub fn art_image() -> egui::ColorImage {
-    let img = art();
-    egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw())
 }
 
 fn qr_image() -> egui::ColorImage {

@@ -70,7 +70,11 @@ fn button(
     let font = FontId::new(size::BODY, theme::medium());
     let galley = ui.painter().layout_no_wrap(label.to_owned(), font, text);
     let padding = egui::vec2(space::M, 6.0);
-    let (rect, response) = ui.allocate_exact_size(galley.size() + 2.0 * padding, egui::Sense::click());
+    let mut wanted = galley.size() + 2.0 * padding;
+    if ui.layout().horizontal_justify() {
+        wanted.x = ui.available_width();
+    }
+    let (rect, response) = ui.allocate_exact_size(wanted, egui::Sense::click());
     let fill = if response.is_pointer_button_down_on() {
         pressed
     } else if response.hovered() {

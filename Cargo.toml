@@ -22,6 +22,9 @@ eframe = { version = "0.37.0", default-features = false, features = ["x11", "way
 
 [profile.release]
 opt-level = 3
+# Whole-program linking keeps the exe inside its size budget; it only slows release builds.
+lto = true
+codegen-units = 1
 
 # Unoptimized text shaping and rasterizing froze the window for over a second while fonts loaded,
 # so even debug builds (what `cargo build` makes) optimize the libraries; our own code stays debuggable.

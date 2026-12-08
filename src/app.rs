@@ -99,7 +99,7 @@ fn fontbase_files(store: &std::path::Path) -> HashSet<PathBuf> {
 pub struct FontApp {
     pub(crate) sources: Vec<(String, PathBuf)>,
     /// Built-in sources before the person's own folders (not saved).
-    fixed_sources: usize,
+    pub(crate) fixed_sources: usize,
     /// Index of the built-in "Added files" source.
     pub(crate) added_source: usize,
     /// Individually added font files, saved in `added_store`.
@@ -120,7 +120,7 @@ pub struct FontApp {
     search: String,
     pub(crate) source: Option<usize>,
     /// A Library or Collections filter; exclusive with `source`.
-    collection: Option<Collection>,
+    pub(crate) collection: Option<Collection>,
     /// The person's own collections; exclusive with `source` and `collection`.
     pub(crate) mine: crate::my_collections::Mine,
     /// Index of the chosen own collection; exclusive with `source` and `collection`.
@@ -163,8 +163,6 @@ pub struct FontApp {
     update_error: Option<String>,
     /// Set while "Update now" downloads and swaps the program.
     installing: Option<Receiver<Result<(), String>>>,
-    /// The support-card picture, uploaded once (None in tests).
-    art: Option<egui::TextureHandle>,
     /// The InstaPay QR while the support window is open.
     support_qr: Option<egui::TextureHandle>,
     support_error: Option<String>,
@@ -181,7 +179,7 @@ impl FontApp {
         let mut sources = scan::system_folders();
         let activated = sources.len();
         // Fonts FontBase activated from other folders (scanned file by file).
-        let label = if cfg!(windows) { "From FontBase" } else { "Turned on by FontCraft" };
+        let label = if cfg!(windows) { "Active in FontBase" } else { "Turned on by FontCraft" };
         sources.push((label.into(), PathBuf::new()));
         let added_source = sources.len();
         sources.push((crate::added::LABEL.into(), PathBuf::new()));
@@ -247,7 +245,6 @@ impl FontApp {
             support_error: None,
             fontbase_data: crate::fontbase_import::data_dir(),
             fontbase_offer: None,
-            art: Some(ctx.load_texture("app-art", crate::support::art_image(), egui::TextureOptions::LINEAR)),
             frames: 0,
         }
     }
@@ -490,7 +487,7 @@ impl FontApp {
     }
 
     /// Whether the notice has no other place to show (the details panel or the bulk bar).
-    fn notice_in_sidebar(&self) -> bool {
+    pub(crate) fn notice_in_sidebar(&self) -> bool {
         let in_details =
             self.selected.as_ref().is_some_and(|name| self.families.iter().any(|f| &f.name == name));
         !in_details && self.visible().is_empty()
@@ -498,7 +495,7 @@ impl FontApp {
 
     /// Forgets an added folder: the saved list, its fonts and its row. Files on disk and the on/off
     /// state of fonts are never touched. Built-in sources can't be removed.
-    fn remove_folder(&mut self, source: usize) {
+    pub(crate) fn remove_folder(&mut self, source: usize) {
         if self.drop_source(source) {
             crate::store::save_folders(&self.sources.iter().skip(self.fixed_sources).map(|(_, p)| p.clone()).collect::<Vec<_>>());
         }
@@ -606,56 +603,6 @@ fn name_galley(ctx: &egui::Context, name: &str) -> std::sync::Arc<egui::Galley> 
         }
     }
     layout("…".to_owned())
-}
-
-/// A sidebar row: label left, count right in mono, 32 high with a quiet selection.
-fn source_row(ui: &mut egui::Ui, label: &str, count: usize, selected: bool) -> egui::Response {
-    sidebar_row(ui, label, count, selected, false).0
-}
-
-/// A sidebar row; when `removable`, hovering it swaps the count for a remove control.
-/// Returns the row's response and whether the remove control was used (click, or Delete while focused).
-pub(crate) fn sidebar_row(ui: &mut egui::Ui, label: &str, count: usize, selected: bool, removable: bool) -> (egui::Response, bool) {
-    let (rect, response) =
-        ui.allocate_exact_size(egui::vec2(ui.available_width(), theme::ROW_HEIGHT), egui::Sense::click());
-    let over = removable && ui.rect_contains_pointer(rect);
-    let painter = ui.painter();
-    if selected {
-        painter.rect(
-            rect,
-            theme::radius::CONTROL,
-            color::CHROME_RAISED,
-            egui::Stroke::new(1.0, color::CHROME_LINE),
-            egui::StrokeKind::Inside,
-        );
-    } else if response.hovered() {
-        painter.rect_filled(rect, theme::radius::CONTROL, color::CHROME_HOVER);
-    }
-    let text_color = if selected { color::CHROME_TEXT } else { color::CHROME_TEXT_DIM };
-    // A long name ends in "…" before the count, so its start stays readable in either direction.
-    let mut job = egui::text::LayoutJob::simple_singleline(label.to_owned(), egui::FontId::proportional(theme::size::BODY), text_color);
-    job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - theme::space::S - 40.0);
-    let galley = painter.layout_job(job);
-    let elided = galley.elided;
-    painter.galley(egui::pos2(rect.left() + theme::space::S, rect.center().y - galley.size().y / 2.0), galley, text_color);
-    let mut removed = removable && response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Delete));
-    if over {
-        let target = egui::Rect::from_center_size(egui::pos2(rect.right() - 16.0, rect.center().y), egui::vec2(24.0, 24.0));
-        let button = ui.interact(target, response.id.with("remove"), egui::Sense::click());
-        let tint = if button.hovered() { color::CHROME_TEXT } else { color::CHROME_TEXT_MUTED };
-        ui.painter().text(target.center(), egui::Align2::CENTER_CENTER, "×", egui::FontId::proportional(theme::size::TITLE), tint);
-        removed |= button.on_hover_text("Remove folder").clicked();
-    } else {
-        ui.painter().text(
-            egui::pos2(rect.right() - theme::space::S, rect.center().y),
-            egui::Align2::RIGHT_CENTER,
-            count.to_string(),
-            egui::FontId::new(theme::size::META, theme::mono()),
-            color::CHROME_TEXT_MUTED,
-        );
-    }
-    let response = if elided { response.on_hover_text(label) } else { response };
-    (response.on_hover_cursor(egui::CursorIcon::PointingHand), removed)
 }
 
 /// Background scans feeding one stream of faces; `pending` counts scans still running.
@@ -903,114 +850,6 @@ impl FontApp {
             });
     }
 
-    fn sidebar(&mut self, ui: &mut egui::Ui) {
-        let counts = self.collection_counts();
-        egui::Panel::left("sources")
-            .exact_size(if ui.available_width() < 800.0 { 200.0 } else { 220.0 })
-            .frame(egui::Frame::NONE.fill(color::SIDEBAR).inner_margin(egui::Margin::same(16)))
-            .show(ui, |ui| {
-                *ui.visuals_mut() = theme::chrome_visuals();
-                // The three groups scroll; the footer below them (counts and the support card) stays in view.
-                let footer = if self.notice_in_sidebar() { 140.0 } else { 104.0 };
-                egui::ScrollArea::vertical()
-                    .id_salt("sidebar_groups")
-                    .auto_shrink([false, false])
-                    .max_height((ui.available_height() - footer).max(60.0))
-                    .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = 2.0;
-                        widgets::section_label(ui, "Library");
-                        ui.add_space(theme::space::S);
-                        let all = self.source.is_none() && self.collection.is_none() && self.my.is_none();
-                        if source_row(ui, "All fonts", self.families.len(), all).clicked() {
-                            self.set_source(None);
-                            self.set_collection(None);
-                        }
-                        self.collection_row(ui, Collection::TurnedOn, counts);
-                        ui.add_space(theme::space::M);
-                        widgets::section_label(ui, "Collections");
-                        ui.add_space(theme::space::S);
-                        for c in &Collection::ALL[1..] {
-                            self.collection_row(ui, *c, counts);
-                        }
-                        ui.add_space(theme::space::M);
-                        widgets::section_label(ui, "Folders");
-                        ui.add_space(theme::space::S);
-                        let mut remove = None;
-                        for i in 0..self.sources.len() {
-                            if i == self.added_source && self.added_files.is_empty() {
-                                continue;
-                            }
-                            let count = self.families.iter().filter(|f| f.sources.contains(&i)).count();
-                            // Added folders can be removed once the scan is over (the scan indexes folders by position).
-                            let removable = i >= self.fixed_sources && self.scan_done;
-                            let (row, removed) = sidebar_row(ui, &self.sources[i].0, count, self.source == Some(i), removable);
-                            if removed {
-                                remove = Some(i);
-                            } else if row.clicked() {
-                                self.set_source(Some(i));
-                            }
-                        }
-                        if let Some(i) = remove {
-                            self.remove_folder(i);
-                        }
-                        let unreadable = self.unreadable_added();
-                        if !unreadable.is_empty() {
-                            let n = unreadable.len();
-                            let text = format!("{n} added file{} can't be read", if n == 1 { "" } else { "s" });
-                            let paths: Vec<String> = unreadable.iter().map(|p| p.display().to_string()).collect();
-                            ui.label(RichText::new(text).size(theme::size::SECONDARY).color(color::CHROME_TEXT_DIM))
-                                .on_hover_text(paths.join("
-"));
-                            if widgets::ghost_button(ui, "Remove from list").clicked() {
-                                self.forget_unreadable_added();
-                            }
-                        }
-                        ui.add_space(theme::space::M);
-                        self.my_collections_sidebar(ui);
-                        ui.add_space(theme::space::M);
-                        ui.horizontal_wrapped(|ui| {
-                            if widgets::primary_button(ui, "Add folder").clicked()
-                                && let Some(dir) = rfd::FileDialog::new().pick_folder()
-                            {
-                                self.add_folder(dir);
-                            }
-                            if widgets::ghost_button(ui, "Add fonts").clicked()
-                                && let Some(files) = rfd::FileDialog::new()
-                                    .add_filter(
-                                        "Fonts and archives",
-                                        &["ttf", "otf", "ttc", "otc", "zip", "rar", "7z"],
-                                    )
-                                    .pick_files()
-                            {
-                                self.add_files(files);
-                            }
-                            if let Some(data) = &self.fontbase_data
-                                && widgets::ghost_button(ui, "Import from FontBase").clicked()
-                            {
-                                self.fontbase_offer = Some(crate::fontbase_import::read(data));
-                            }
-                        });
-                    });
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-                    // First in a bottom-up layout = lowest on screen.
-                    self.support_card(ui);
-                    ui.add_space(theme::space::S);
-                    let status = format!("{} families · {} styles", self.families.len(), self.faces.len());
-                    let status = if self.scan_done { status } else { format!("Scanning… {status}") };
-                    ui.label(RichText::new(status).font(FontId::new(theme::size::META, theme::mono())).color(color::CHROME_TEXT_MUTED));
-                    if self.notice_in_sidebar() && let Some(note) = self.notice.clone() {
-                        let label = egui::Label::new(
-                            RichText::new(note).size(theme::size::SECONDARY).color(color::danger()),
-                        )
-                        .sense(egui::Sense::click());
-                        if ui.add(label).on_hover_text("Click to dismiss").clicked() {
-                            self.notice = None;
-                        }
-                    }
-                });
-            });
-    }
-
     /// Above the list or grid: how many families are shown and on, and buttons that turn all
     /// of the shown ones on or off. Big runs ask once first.
     fn bulk_bar(&mut self, ui: &mut egui::Ui, shown: &[usize]) {
@@ -1066,14 +905,6 @@ impl FontApp {
     }
 
     /// One Library or Collections row; clicking the chosen one clears the filter.
-    fn collection_row(&mut self, ui: &mut egui::Ui, c: Collection, counts: [usize; 5]) {
-        let chosen = self.collection == Some(c);
-        let response = source_row(ui, c.label(), counts[c.index()], chosen).on_hover_text(c.hint());
-        if response.clicked() {
-            self.set_collection(if chosen { None } else { Some(c) });
-        }
-    }
-
     /// The menu that adds a family to collections, opened by a right-click (or a long press) on
     /// the widget that carries `response`. It stays open so several collections can be ticked,
     /// and closes on Escape or a click outside it, like any other menu.
@@ -1125,35 +956,6 @@ impl FontApp {
     }
 
     /// Small card at the bottom of the side panel: picture, thanks line and the coffee link.
-    fn support_card(&mut self, ui: &mut egui::Ui) {
-        // Fixed height (48px picture + margins): the sidebar's bottom-up layout would otherwise stretch the frame.
-        let size = egui::vec2(ui.available_width(), 64.0);
-        ui.allocate_ui_with_layout(size, egui::Layout::top_down(egui::Align::LEFT), |ui| {
-            egui::Frame::NONE
-                .fill(color::CHROME_RAISED)
-                .corner_radius(theme::radius::CARD)
-                .inner_margin(8.0)
-                .show(ui, |ui| {
-                    ui.horizontal_centered(|ui| {
-                        // The picture goes first when the sidebar is narrow so the button keeps its full label.
-                        if ui.available_width() > 160.0
-                            && let Some(art) = &self.art
-                        {
-                            ui.add(egui::Image::new((art.id(), egui::vec2(48.0, 48.0))).corner_radius(4.0));
-                        }
-                        ui.add_space(theme::space::XS);
-                        ui.vertical(|ui| {
-                            ui.label(RichText::new("Support FontCraft").size(theme::size::SECONDARY).color(color::CHROME_TEXT));
-                            ui.add_space(2.0);
-                            if widgets::ghost_button(ui, "Ways to support").clicked() {
-                                self.open_support(ui.ctx());
-                            }
-                        });
-                    });
-                });
-        });
-    }
-
     fn list(&mut self, ui: &mut egui::Ui) {
         if self.view == grid::View::Grid {
             return self.grid(ui);
@@ -1574,7 +1376,6 @@ pub(crate) mod tests {
                 updates: None,
                 update_error: None,
                 installing: None,
-                art: None,
                 support_qr: None,
                 support_error: None,
                 fontbase_data: None,

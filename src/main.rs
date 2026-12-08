@@ -15,6 +15,7 @@ mod grid;
 mod platform;
 mod samples;
 mod scan;
+mod sidebar;
 mod store;
 mod support;
 mod theme;

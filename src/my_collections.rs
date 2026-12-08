@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, RichText};
 
-use crate::app::{FontApp, sidebar_row};
+use crate::app::FontApp;
+use crate::sidebar::{Icon, header_with_add, sidebar_row};
 use crate::platform;
 use crate::theme::{self, color};
 use crate::widgets;
@@ -226,8 +227,9 @@ struct Naming {
 impl FontApp {
     /// The "My collections" section of the sidebar.
     pub(crate) fn my_collections_sidebar(&mut self, ui: &mut egui::Ui) {
-        widgets::section_label(ui, "My collections");
-        ui.add_space(theme::space::S);
+        if header_with_add(ui, "My collections", "New collection") {
+            self.my_ui.naming = Some(Naming::default());
+        }
         for i in 0..self.mine.groups.len() {
             if self.my_ui.deleting == Some(i) {
                 self.confirm_delete(ui, i);
@@ -236,7 +238,7 @@ impl FontApp {
             let name = self.mine.groups[i].name.clone();
             let count = self.my_counts.get(i).copied().unwrap_or(0);
             let selected = self.my == Some(i);
-            let row = sidebar_row(ui, &name, count, selected, false).0;
+            let row = sidebar_row(ui, Icon::Star, &name, count, selected, false).0;
             if row.clicked() {
                 self.set_my(if selected { None } else { Some(i) });
             }
@@ -265,8 +267,6 @@ impl FontApp {
         }
         if self.my_ui.naming.is_some() {
             self.name_field(ui);
-        } else if widgets::ghost_button(ui, "New collection").clicked() {
-            self.my_ui.naming = Some(Naming::default());
         }
     }
 
