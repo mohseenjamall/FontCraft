@@ -463,10 +463,27 @@ impl FontApp {
         let (new, done) = self.scan.poll();
         self.scan_done = done;
         if !new.is_empty() {
-            self.faces.extend(new);
+            // A rescan of an added folder reports the faces already listed again.
+            let have: HashSet<(String, usize)> = self.faces.iter().map(|f| (f.key(), f.source)).collect();
+            self.faces.extend(new.into_iter().filter(|f| !have.contains(&(f.key(), f.source))));
             self.families = group(&self.faces);
             self.refresh_counts();
         }
+    }
+
+    /// Looks through the added folders again: fonts put there while the window was away show up,
+    /// and deleted files leave the list. A scan still running will cover it.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    fn rescan_added_folders(&mut self) {
+        if !self.scan_done || self.sources.len() == self.fixed_sources {
+            return;
+        }
+        let first = self.fixed_sources;
+        self.faces.retain(|f| f.source < first || f.path.is_file());
+        self.families = group(&self.faces);
+        self.refresh_counts();
+        self.scan.start(self.sources.iter().enumerate().skip(first).map(|(i, (_, p))| (i, p.clone())).collect());
+        self.scan_done = false;
     }
 
     /// Whether the notice has no other place to show (the details panel or the bulk bar).
@@ -694,6 +711,10 @@ impl eframe::App for FontApp {
         self.frames += 1;
         self.loader.pump(&ctx);
         self.receive_faces();
+        #[cfg(windows)]
+        if crate::tray::take_shown_again() {
+            self.rescan_added_folders();
+        }
         self.receive_archives();
         let dropped: Vec<PathBuf> =
             ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
@@ -2191,5 +2212,35 @@ pub(crate) mod tests {
 
         // The count for the collection should only include installed families
         // (This is tested implicitly by visible() only returning installed families)
+    }
+
+    #[test]
+    fn rescanning_added_folders_finds_new_files_without_repeating_old_ones() {
+        let dir = std::env::temp_dir().join(format!("fontcraft_rescan_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let font = std::path::Path::new(&std::env::var("WINDIR").unwrap_or_default()).join("Fonts").join("arial.ttf");
+        if std::fs::copy(&font, dir.join("one.ttf")).is_err() {
+            return; // no system font to copy on this machine
+        }
+        let mut app = FontApp::for_test(1, Vec::new());
+        app.sources = vec![("System".into(), PathBuf::new()), ("Mine".into(), dir.clone())];
+        let finish = |app: &mut FontApp| {
+            app.rescan_added_folders();
+            while !app.scan_done {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                app.receive_faces();
+            }
+        };
+        app.scan_done = true;
+        finish(&mut app);
+        assert_eq!(app.faces.len(), 1);
+        std::fs::copy(&font, dir.join("two.ttf")).unwrap();
+        finish(&mut app);
+        assert_eq!(app.faces.len(), 2, "the new file appears and the old one is not repeated");
+        std::fs::remove_file(dir.join("one.ttf")).unwrap();
+        finish(&mut app);
+        assert_eq!(app.faces.len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

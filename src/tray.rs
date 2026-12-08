@@ -11,7 +11,7 @@ use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HANDLE}
 use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
 use windows_sys::Win32::System::Threading::{CreateEventW, INFINITE, SetEvent, WaitForSingleObject};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    ASFW_ANY, AllowSetForegroundWindow, IsIconic, PostMessageW, SW_HIDE, SW_RESTORE, SW_SHOW, SetForegroundWindow,
+    ASFW_ANY, AllowSetForegroundWindow, IsIconic, IsWindowVisible, PostMessageW, SW_HIDE, SW_RESTORE, SW_SHOW, SetForegroundWindow,
     ShowWindow, WM_CLOSE,
 };
 use winreg::RegKey;
@@ -22,6 +22,7 @@ const RUN_VALUE: &str = "FontCraft";
 
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 static QUIT: AtomicBool = AtomicBool::new(false);
+static SHOWN_AGAIN: AtomicBool = AtomicBool::new(false);
 
 /// The lock for "this copy is the running one", also the signal asking it to show itself.
 pub struct Instance(HANDLE);
@@ -119,12 +120,21 @@ fn cloak(on: bool) {
 
 fn show() {
     let Some(hwnd) = window() else { return };
+    // SAFETY: our own window.
+    if unsafe { IsWindowVisible(hwnd) } == 0 {
+        SHOWN_AGAIN.store(true, SeqCst);
+    }
     cloak(false);
     // SAFETY: our own window.
     unsafe {
         ShowWindow(hwnd, if IsIconic(hwnd) != 0 { SW_RESTORE } else { SW_SHOW });
         SetForegroundWindow(hwnd);
     }
+}
+
+/// True once after the hidden window was brought back.
+pub fn take_shown_again() -> bool {
+    SHOWN_AGAIN.swap(false, SeqCst)
 }
 
 pub fn hide() {
