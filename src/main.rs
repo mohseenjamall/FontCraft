@@ -153,6 +153,9 @@ fn main() -> eframe::Result {
         },
     };
 
+    // Opens the support window, for screenshots.
+    let support = args.iter().any(|a| a == "--support");
+
     // Window size for screenshots, e.g. `--size 720x480` (checks the narrow layout).
     let size = arg("--size")
         .and_then(|v| v.split_once('x').and_then(|(w, h)| Some([w.parse::<f32>().ok()?, h.parse::<f32>().ok()?])))
@@ -187,6 +190,9 @@ fn main() -> eframe::Result {
             }
             if whats_new {
                 app.show_whats_new();
+            }
+            if support {
+                app.open_support(&cc.egui_ctx);
             }
             if let Some(text) = text {
                 app.set_text(text);

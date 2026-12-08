@@ -35,8 +35,8 @@ Each task ends with `cargo test` passing. Commit per story on `release/1.5.0`. N
 
 ## Phase 6: US4 - Support card
 **Test**: quickstart.md step 7.
-- [ ] T019 [P] [US4] Generate assets/instapay-qr.png from the owner's link; owner scans it
-- [ ] T020 [US4] Card with QR, copy link, Buy Me a Coffee in src/support.rs (fixed URLs, tests updated); button in src/app.rs `support_card`
+- [x] T019 [P] [US4] Generate assets/instapay-qr.png from the owner's link; owner scans it
+- [x] T020 [US4] Card with QR, copy link, Buy Me a Coffee in src/support.rs (fixed URLs, tests updated); button in src/app.rs `support_card`
 
 ## Phase 7: US5 - FontBase import
 **Test**: quickstart.md step 8.

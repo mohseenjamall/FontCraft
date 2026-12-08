@@ -1,9 +1,12 @@
-//! The support link (the site section that lists the ways to give) and the app picture (window icon and support card).
+//! The support window (InstaPay and Buy Me a Coffee) and the app picture (window icon and support card).
 use std::process::Command;
 
 use eframe::egui;
 
-pub const SUPPORT_URL: &str = "https://mohseenjamall.github.io/FontCraft/#support";
+/// The only two addresses this window opens or copies.
+pub const INSTAPAY_URL: &str = "https://ipn.eg/S/mohseenjamall/instapay/7NNkYX";
+pub const COFFEE_URL: &str = "https://buymeacoffee.com/mohseenjamalll";
+const QR: &[u8] = include_bytes!("../assets/instapay-qr.png");
 const ART: &[u8] = include_bytes!("../assets/app-art.png");
 
 /// The picture decoded to RGBA (256x256).
@@ -21,8 +24,48 @@ pub fn art_image() -> egui::ColorImage {
     egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw())
 }
 
-/// Opens the support page (and only that) in the default browser.
-pub fn open_support() -> Result<(), String> {
+fn qr_image() -> egui::ColorImage {
+    let img = image::load_from_memory_with_format(QR, image::ImageFormat::Png).expect("instapay-qr.png is a valid PNG");
+    let img = img.to_rgba8();
+    egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw())
+}
+
+/// Sharp edges, so a phone can read it at any size.
+pub fn load_qr(ctx: &egui::Context) -> egui::TextureHandle {
+    ctx.load_texture("instapay-qr", qr_image(), egui::TextureOptions::NEAREST)
+}
+
+/// The window itself. Returns true when it should close; a failed link lands in `error`.
+pub fn dialog(ctx: &egui::Context, qr: &egui::TextureHandle, error: &mut Option<String>) -> bool {
+    let mut close = false;
+    let shown = egui::Modal::new(egui::Id::unique("support")).show(ctx, |ui| {
+        ui.set_width(260.0);
+        ui.vertical_centered(|ui| {
+            ui.heading("Support FontCraft");
+            ui.label("InstaPay (Egypt): scan with your phone");
+            ui.add(egui::Image::new((qr.id(), egui::vec2(220.0, 220.0))));
+            if ui.button("Copy InstaPay link").clicked() {
+                ui.ctx().copy_text(INSTAPAY_URL.to_owned());
+            }
+            if ui.button("Open InstaPay").clicked() {
+                *error = open(INSTAPAY_URL).err();
+            }
+            ui.separator();
+            if ui.button("Buy Me a Coffee").clicked() {
+                *error = open(COFFEE_URL).err();
+            }
+            if let Some(error) = error {
+                ui.label(error.as_str());
+            }
+            ui.separator();
+            close = ui.button("Close").clicked();
+        });
+    });
+    close || shown.should_close()
+}
+
+/// Opens one of the two support addresses in the default browser.
+fn open(url: &'static str) -> Result<(), String> {
     let opener = if cfg!(windows) {
         "explorer"
     } else if cfg!(target_os = "macos") {
@@ -30,7 +73,7 @@ pub fn open_support() -> Result<(), String> {
     } else {
         "xdg-open"
     };
-    Command::new(opener).arg(SUPPORT_URL).spawn().map(drop).map_err(|e| format!("couldn't open the support page: {e}"))
+    Command::new(opener).arg(url).spawn().map(drop).map_err(|e| format!("couldn't open the page: {e}"))
 }
 
 #[cfg(test)]
@@ -38,8 +81,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn support_url_is_the_site_support_section() {
-        assert_eq!(SUPPORT_URL, concat!("https://mohseenjamall.github.io/", "FontCraft/#support"));
+    fn support_addresses_are_the_owners() {
+        assert_eq!(INSTAPAY_URL, concat!("https://ipn.eg/S/", "mohseenjamall/instapay/7NNkYX"));
+        assert_eq!(COFFEE_URL, concat!("https://buymeacoffee.com/", "mohseenjamalll"));
+        assert_eq!(qr_image().size, [328, 328]);
     }
 
     #[test]

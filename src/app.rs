@@ -162,6 +162,9 @@ pub struct FontApp {
     installing: Option<Receiver<Result<(), String>>>,
     /// The support-card picture, uploaded once (None in tests).
     art: Option<egui::TextureHandle>,
+    /// The InstaPay QR while the support window is open.
+    support_qr: Option<egui::TextureHandle>,
+    support_error: Option<String>,
     pub frames: u32,
 }
 
@@ -234,6 +237,8 @@ impl FontApp {
             updates: None,
             update_error: None,
             installing: None,
+            support_qr: None,
+            support_error: None,
             art: Some(ctx.load_texture("app-art", crate::support::art_image(), egui::TextureOptions::LINEAR)),
             frames: 0,
         }
@@ -706,6 +711,11 @@ impl eframe::App for FontApp {
         self.header(ui);
         self.sidebar(ui);
         self.details(ui);
+        if let Some(qr) = &self.support_qr
+            && crate::support::dialog(&ctx, qr, &mut self.support_error)
+        {
+            self.support_qr = None;
+        }
         self.whats_new_banner(ui);
         self.list(ui);
     }
@@ -1073,6 +1083,11 @@ impl FontApp {
         }
     }
 
+    pub fn open_support(&mut self, ctx: &egui::Context) {
+        self.support_error = None;
+        self.support_qr = Some(crate::support::load_qr(ctx));
+    }
+
     /// Small card at the bottom of the side panel: picture, thanks line and the coffee link.
     fn support_card(&mut self, ui: &mut egui::Ui) {
         // Fixed height (48px picture + margins): the sidebar's bottom-up layout would otherwise stretch the frame.
@@ -1095,7 +1110,7 @@ impl FontApp {
                             ui.label(RichText::new("Support FontCraft").size(theme::size::SECONDARY).color(color::CHROME_TEXT));
                             ui.add_space(2.0);
                             if widgets::ghost_button(ui, "Ways to support").clicked() {
-                                self.notice = crate::support::open_support().err();
+                                self.open_support(ui.ctx());
                             }
                         });
                     });
@@ -1524,6 +1539,8 @@ pub(crate) mod tests {
                 update_error: None,
                 installing: None,
                 art: None,
+                support_qr: None,
+                support_error: None,
                 archive_import: None,
                 frames: 0,
             }
