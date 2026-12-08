@@ -161,11 +161,13 @@ impl FontApp {
     /// Paths behind `fam` that are saved as added files (even when the same file is also
     /// reached through a scanned folder).
     fn added_paths(&self, fam: &Family) -> Vec<PathBuf> {
-        let mut paths: Vec<PathBuf> =
-            fam.faces.iter().filter(|f| f.source == self.added_source).map(|f| f.path.clone()).collect();
-        for path in fam.files() {
-            if self.added_files.iter().any(|saved| same(saved, &path)) && !paths.iter().any(|p| same(p, &path)) {
-                paths.push(path);
+        let name = fam.name.to_lowercase();
+        let mut paths: Vec<PathBuf> = Vec::new();
+        // `self.faces`, not `fam.faces`: grouping drops copies, and the added one may be among them.
+        for f in self.faces.iter().filter(|f| f.family.to_lowercase() == name) {
+            let added = f.source == self.added_source || self.added_files.iter().any(|saved| same(saved, &f.path));
+            if added && !paths.iter().any(|p| same(p, &f.path)) {
+                paths.push(f.path.clone());
             }
         }
         paths

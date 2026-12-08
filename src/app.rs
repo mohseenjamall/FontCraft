@@ -33,6 +33,8 @@ pub struct Family {
     pub scripts: u16,
     pub variable: bool,
     pub weight_count: usize,
+    /// Every source holding a copy, including copies `group` drops from `faces`.
+    pub sources: Vec<usize>,
 }
 
 impl Family {
@@ -45,6 +47,7 @@ impl Family {
             scripts: faces.iter().fold(0, |m, f| m | f.scripts),
             variable: faces.iter().any(|f| f.variable),
             weight_count: weights.len(),
+            sources: faces.iter().map(|f| f.source).collect(),
             faces,
         }
     }
@@ -547,7 +550,7 @@ impl FontApp {
             .filter(|&i| {
                 let f = &self.families[i];
                 f.name.to_lowercase().contains(&needle)
-                    && self.source.is_none_or(|s| f.faces.iter().any(|x| x.source == s))
+                    && self.source.is_none_or(|s| f.sources.contains(&s))
                     && self.collection.is_none_or(|c| {
                         c.contains(f, c == Collection::TurnedOn && all_active(&self.active, &self.disabled, f))
                     })
@@ -697,9 +700,10 @@ pub fn group(faces: &[Face]) -> Vec<Family> {
     }
     map.into_values()
         .map(|(name, mut faces)| {
+            let sources = faces.iter().map(|f| f.source).collect();
             faces.sort_by_key(|f| (f.weight, f.italic));
             faces.dedup_by(|a, b| a.style == b.style && a.weight == b.weight && a.italic == b.italic);
-            Family::new(name, faces)
+            Family { sources, ..Family::new(name, faces) }
         })
         .collect()
 }
@@ -936,7 +940,7 @@ impl FontApp {
                             if i == self.added_source && self.added_files.is_empty() {
                                 continue;
                             }
-                            let count = self.families.iter().filter(|f| f.faces.iter().any(|x| x.source == i)).count();
+                            let count = self.families.iter().filter(|f| f.sources.contains(&i)).count();
                             // Added folders can be removed once the scan is over (the scan indexes folders by position).
                             let removable = i >= self.fixed_sources && self.scan_done;
                             let (row, removed) = sidebar_row(ui, &self.sources[i].0, count, self.source == Some(i), removable);
@@ -1925,6 +1929,28 @@ pub(crate) mod tests {
         assert_eq!(app.source, None);
         assert!(app.families.is_empty());
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_font_copied_into_two_sources_shows_in_both() {
+        let face = |path: &str, source| Face {
+            path: path.into(),
+            index: 0,
+            family: "Twin".into(),
+            style: "Regular".into(),
+            weight: 400,
+            italic: false,
+            script: 0,
+            scripts: 0,
+            variable: false,
+            source,
+        };
+        let mut app = FontApp::for_test(1, vec![face("loose.ttf", 0), face("folder/twin.ttf", 1)]);
+        app.families = group(&app.faces);
+        for source in [0, 1] {
+            app.source = Some(source);
+            assert_eq!(app.visible(), [0], "source {source}");
+        }
     }
 
     /// A copy of a real font, so the scan reads a usable face without touching assets.
