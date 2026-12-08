@@ -1,7 +1,10 @@
 //! The support window (InstaPay and Buy Me a Coffee) and the app picture (window icon).
 use std::process::Command;
 
-use eframe::egui;
+use eframe::egui::{self, RichText};
+
+use crate::theme::{self, color};
+use crate::widgets;
 
 /// The only two addresses this window opens or copies.
 pub const INSTAPAY_URL: &str = "https://ipn.eg/S/mohseenjamall/instapay/7NNkYX";
@@ -30,33 +33,65 @@ pub fn load_qr(ctx: &egui::Context) -> egui::TextureHandle {
     ctx.load_texture("instapay-qr", qr_image(), egui::TextureOptions::NEAREST)
 }
 
+/// The QR is 41 modules wide with its margin: 5 points each keeps every module the same size.
+const QR_SIDE: f32 = 205.0;
+const WIDTH: f32 = 300.0;
+
 /// The window itself. Returns true when it should close; a failed link lands in `error`.
 pub fn dialog(ctx: &egui::Context, qr: &egui::TextureHandle, error: &mut Option<String>) -> bool {
     let mut close = false;
-    let shown = egui::Modal::new(egui::Id::unique("support")).show(ctx, |ui| {
-        ui.set_width(260.0);
-        ui.vertical_centered(|ui| {
+    let copied_id = egui::Id::unique("support-copied");
+    let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(20.0);
+    let shown = egui::Modal::new(egui::Id::unique("support")).frame(frame).show(ctx, |ui| {
+        ui.set_width(WIDTH);
+        ui.horizontal(|ui| {
             ui.heading("Support FontCraft");
-            ui.label("InstaPay (Egypt): scan with your phone");
-            ui.add(egui::Image::new((qr.id(), egui::vec2(220.0, 220.0))));
-            if ui.button("Copy InstaPay link").clicked() {
-                ui.ctx().copy_text(INSTAPAY_URL.to_owned());
-            }
-            if ui.button("Open InstaPay").clicked() {
-                *error = open(INSTAPAY_URL).err();
-            }
-            ui.separator();
-            if ui.button("Buy Me a Coffee").clicked() {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                close = widgets::paper_button(ui, "×").on_hover_text("Close").clicked();
+            });
+        });
+        ui.label(RichText::new("FontCraft is free. If it helps your work, you can support it.").color(color::ink_dim()));
+        ui.add_space(theme::space::M);
+
+        widgets::paper_section_label(ui, "In Egypt: InstaPay");
+        ui.vertical_centered(|ui| {
+            ui.add(egui::Image::new((qr.id(), egui::vec2(QR_SIDE, QR_SIDE))).corner_radius(theme::radius::CARD));
+            ui.label(RichText::new("Scan with your phone").size(theme::size::SECONDARY).color(color::ink_dim()));
+        });
+        ui.add_space(theme::space::S);
+        let copied = ui.data(|d| d.get_temp::<bool>(copied_id)).unwrap_or(false);
+        ui.columns(2, |columns| {
+            columns[0].vertical_centered_justified(|ui| {
+                if widgets::paper_button(ui, if copied { "Link copied" } else { "Copy link" }).clicked() {
+                    ui.ctx().copy_text(INSTAPAY_URL.to_owned());
+                    ui.data_mut(|d| d.insert_temp(copied_id, true));
+                }
+            });
+            columns[1].vertical_centered_justified(|ui| {
+                if widgets::paper_button(ui, "Open InstaPay").clicked() {
+                    *error = open(INSTAPAY_URL).err();
+                }
+            });
+        });
+        ui.add_space(theme::space::M);
+        ui.separator();
+        ui.add_space(theme::space::S);
+
+        widgets::paper_section_label(ui, "Anywhere else");
+        ui.vertical_centered_justified(|ui| {
+            if widgets::primary_button(ui, "Buy Me a Coffee").clicked() {
                 *error = open(COFFEE_URL).err();
             }
-            if let Some(error) = error {
-                ui.label(error.as_str());
-            }
-            ui.separator();
-            close = ui.button("Close").clicked();
         });
+        if let Some(error) = error {
+            ui.label(RichText::new(error.as_str()).color(color::danger()));
+        }
     });
-    close || shown.should_close()
+    close |= shown.should_close();
+    if close {
+        ctx.data_mut(|d| d.remove::<bool>(copied_id));
+    }
+    close
 }
 
 /// Opens one of the two support addresses in the default browser.
