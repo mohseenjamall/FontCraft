@@ -37,7 +37,8 @@ pub fn read(dir: &Path) -> Result<Found, String> {
     for path in blobs {
         values.extend(std::fs::read(path).ok().and_then(|b| value(&b)));
     }
-    for (key, stored) in leveldb(&dir.join("file__0.indexeddb.leveldb"))? {
+    for (key, (_, stored)) in leveldb(&dir.join("file__0.indexeddb.leveldb"))? {
+        let Some(stored) = stored else { continue };
         if key.starts_with(&[0, 1, 1, 1]) {
             // An IndexedDB record: a version number, then the value.
             let mut at = Cursor(&stored, 0);
@@ -252,7 +253,7 @@ fn put(records: &mut Records, key: &[u8], seq: u64, value: Option<&[u8]>) {
     }
 }
 
-fn leveldb(dir: &Path) -> Result<Vec<(Vec<u8>, Vec<u8>)>, String> {
+fn leveldb(dir: &Path) -> Result<Records, String> {
     let mut records = Records::new();
     let entries = std::fs::read_dir(dir).map_err(|e| format!("FontBase's data couldn't be opened: {e}"))?;
     for path in entries.flatten().map(|e| e.path()) {
@@ -268,7 +269,7 @@ fn leveldb(dir: &Path) -> Result<Vec<(Vec<u8>, Vec<u8>)>, String> {
             log(&data, &mut records);
         }
     }
-    Ok(records.into_iter().filter_map(|(k, (_, v))| Some((k, v?))).collect())
+    Ok(records)
 }
 
 /// One block of a table file, unpacked: `size` bytes at `offset`, then a compression byte.
@@ -405,7 +406,7 @@ fn parse(at: &mut Cursor, depth: u8) -> Option<Val> {
         b'"' => Val::String(at.bytes()?.iter().map(|&b| char::from(b)).collect()),
         b'S' => Val::String(String::from_utf8_lossy(at.bytes()?).into_owned()),
         b'c' => {
-            let units: Vec<u16> = at.bytes()?.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+            let units: Vec<u16> = at.bytes()?.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
             Val::String(String::from_utf16_lossy(&units))
         }
         b'T' => Val::Bool(true),
