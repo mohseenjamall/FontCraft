@@ -23,7 +23,7 @@ OutputDir=out
 OutputBaseFilename=FontCraft-{#AppVersion}-windows-x64-setup
 SetupIconFile=..\..\assets\icon.ico
 UninstallDisplayIcon={app}\fontcraft.exe
-LicenseFile=..\..\LICENSE
+LicenseFile=..\..\LICENSE-APACHE
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -33,6 +33,8 @@ VersionInfoVersion={#AppVersion}
 
 [Files]
 Source: "{#SourceExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\LICENSE-APACHE"; DestDir: "{app}"; Flags: ignoreversion
 ; The UnRAR license asks to travel with the program.
 Source: "..\..\THIRD-PARTY-LICENSES.md"; DestDir: "{app}"; Flags: ignoreversion
 

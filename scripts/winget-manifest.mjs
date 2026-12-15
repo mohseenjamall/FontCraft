@@ -29,8 +29,8 @@ Publisher: mohseenjamall
 PublisherUrl: https://github.com/mohseenjamall
 PackageName: FontCraft
 PackageUrl: https://github.com/mohseenjamall/FontCraft
-License: MIT
-LicenseUrl: https://github.com/mohseenjamall/FontCraft/blob/main/LICENSE
+License: MIT OR Apache-2.0
+LicenseUrl: https://github.com/mohseenjamall/FontCraft/blob/main/README.md#license
 ShortDescription: A fast font browser. Preview, search and turn fonts on and off.
 Tags:
 - font

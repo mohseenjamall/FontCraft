@@ -176,7 +176,7 @@ Tags, OpenType feature controls and variable-font sliders.
 
 ## License
 
-FontCraft is released under the [MIT license](LICENSE). `.rar` files are read with UnRAR, under its own license (see
+FontCraft is released under the [MIT license](LICENSE) or the [Apache License 2.0](LICENSE-APACHE), at your choice. `.rar` files are read with UnRAR, under its own license (see
 [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md)). The bundled UI fonts (Archivo, IBM Plex Mono) are under the SIL Open Font License.
 
 ## Support

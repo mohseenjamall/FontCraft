@@ -4,6 +4,7 @@
 - A new Characters tab shows every character in a font; click one to copy it
 - Import your folders, collections and favorites from FontBase
 - Support FontCraft from inside the app, with an InstaPay QR code
+- FontCraft is now also available under the Apache License 2.0, alongside MIT
 
 ## 1.4.1
 - My collections: group fonts your own way from the sidebar
