@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: mohseenjamall.FontCraft
+PackageVersion: 1.5.0
+PackageLocale: en-US
+Publisher: mohseenjamall
+PublisherUrl: https://github.com/mohseenjamall
+PackageName: FontCraft
+PackageUrl: https://github.com/mohseenjamall/FontCraft
+License: MIT OR Apache-2.0
+LicenseUrl: https://github.com/mohseenjamall/FontCraft/blob/main/README.md#license
+ShortDescription: A fast font browser. Preview, search and turn fonts on and off.
+Tags:
+- font
+- fonts
+- typography
+- font-manager
+ReleaseNotesUrl: https://github.com/mohseenjamall/FontCraft/releases/tag/v1.5.0
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0
