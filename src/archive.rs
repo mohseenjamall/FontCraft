@@ -631,9 +631,9 @@ mod tests {
         let copy = dir.join("fonts copy.zip");
         fs::copy(&original, &copy).unwrap();
         let first = extract_fonts_into(&copy, &_data).unwrap();
-        // Rewriting the copy bumps its modified time; same path and size as before but a new mtime.
-        let bytes = fs::read(&copy).unwrap();
-        fs::write(&copy, &bytes).unwrap();
+        // Set the time by hand: the folder key counts whole seconds, and a rewrite can land in the same one.
+        let later = fs::metadata(&copy).unwrap().modified().unwrap() + std::time::Duration::from_secs(2);
+        fs::File::options().write(true).open(&copy).unwrap().set_modified(later).unwrap();
         let second = extract_fonts_into(&copy, &_data).unwrap();
         assert_ne!(first.folder, second.folder);
         // Same path, size and mtime means "already extracted".
