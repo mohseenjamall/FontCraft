@@ -428,13 +428,15 @@ mod tests {
     }
     #[test] fn arabic_still_reaches_a_fallback_font() {
         // only meaningful where the OS has an Arabic font to borrow
-        if !cfg!(windows) { return; }
+        if crate::platform::fallback_fonts().is_empty() { return; }
         let ctx = egui::Context::default();
         apply(&ctx);
         crate::fonts::add_system_fallback(&ctx);
         let mut out = ctx.run_pass(Default::default(), |_| {}); // fonts take effect on the next frame
         out.textures_delta.clear();
-        let ok = ctx.fonts_mut(|f| f.has_glyphs(&egui::FontId::proportional(13.0), "مرحبا"));
-        assert!(ok);
+        // Titles and file paths can be Arabic too.
+        for family in [egui::FontFamily::Proportional, medium(), mono()] {
+            assert!(ctx.fonts_mut(|f| f.has_glyphs(&egui::FontId::new(13.0, family.clone()), "مرحبا")), "{family}");
+        }
     }
 }

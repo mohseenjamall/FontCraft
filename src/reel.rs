@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use eframe::egui::{self, Key, Pos2, Rect, RichText, Sense, Stroke};
+use eframe::egui::{self, Key, Pos2, Rect, Sense, Stroke};
 
 use crate::app::{Family, FontApp};
 use crate::keep::{Backdrop, Kept};
@@ -234,8 +234,11 @@ impl FontApp {
         if self.reel.comparing {
             self.compare_card(ui, card, stage);
         } else if visible.is_empty() {
-            let text = self.empty_text();
-            ui.put(card, egui::Label::new(RichText::new(text).size(theme::size::BODY).color(color::ink_muted())));
+            if self.finding() {
+                crate::blank::outline(ui.painter(), card);
+            } else {
+                self.blank_page(ui, card);
+            }
         } else {
             self.reel_card(ui, card, stage, visible);
         }

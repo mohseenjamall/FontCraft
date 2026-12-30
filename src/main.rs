@@ -2,6 +2,7 @@
 mod activate;
 mod archive;
 mod bar;
+mod blank;
 mod bulk;
 mod cards;
 mod charmap;

@@ -165,13 +165,15 @@ fn spare(ready: &HashMap<String, (usize, u64)>, last: u64, limit: usize) -> Vec<
     gone
 }
 
-/// egui's built-in fonts have no Arabic or Hebrew; borrow them from the OS for any text that needs them.
+/// egui's built-in fonts have no Arabic or Hebrew; borrow them from the OS for any text that needs them,
+/// whichever weight of the interface it is set in.
 pub fn add_system_fallback(ctx: &egui::Context) {
     for path in crate::platform::fallback_fonts() {
         let Ok(bytes) = std::fs::read(&path) else { continue };
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let family = InsertFontFamily { family: FontFamily::Proportional, priority: FontPriority::Lowest };
-        ctx.add_font(FontInsert::new(&name, FontData::from_blob(Arc::new(bytes), 0), vec![family]));
+        let families = [FontFamily::Proportional, crate::theme::medium(), crate::theme::mono()]
+            .map(|family| InsertFontFamily { family, priority: FontPriority::Lowest });
+        ctx.add_font(FontInsert::new(&name, FontData::from_blob(Arc::new(bytes), 0), families.to_vec()));
     }
 }
 

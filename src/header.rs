@@ -100,6 +100,8 @@ impl FontApp {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 let filtered = self.chip.is_some() || !self.search.is_empty();
                 let reset = match (filtered, need != 0) {
+                    // An empty list has its own buttons.
+                    _ if shown.is_empty() && !self.finding() => None,
                     (true, _) => Some("Show all fonts"),
                     (false, true) => Some("Clear preview text"),
                     (false, false) => None,

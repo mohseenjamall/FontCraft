@@ -102,15 +102,25 @@ impl FontApp {
         let width = ui.available_width() - space::S;
         let columns = grid::columns(width, self.size);
         let (w, h) = (grid::card_width(width, columns), grid::card_height(self.size));
-        self.rows(ui, h + grid::GAP, columns, visible.len(), |app, ui, i, top| {
+        self.rows(ui, h + grid::GAP, columns, self.places(visible.len()), |app, ui, i, top| {
             let x = top.x + (i % columns) as f32 * (w + grid::GAP);
-            app.card(ui, visible[i], Rect::from_min_size(egui::pos2(x, top.y), egui::vec2(w, h)));
+            let rect = Rect::from_min_size(egui::pos2(x, top.y), egui::vec2(w, h));
+            match visible.get(i) {
+                Some(&fam) => app.card(ui, fam, rect),
+                None => crate::blank::outline(ui.painter(), rect),
+            }
         });
     }
 
     pub(crate) fn list(&mut self, ui: &mut egui::Ui, visible: &[usize]) {
         let row = egui::vec2(ui.available_width() - space::S, grid::row_height(self.size));
-        self.rows(ui, row.y, 1, visible.len(), |app, ui, i, top| app.row(ui, visible[i], Rect::from_min_size(top, row)));
+        self.rows(ui, row.y, 1, self.places(visible.len()), |app, ui, i, top| {
+            let rect = Rect::from_min_size(top, row);
+            match visible.get(i) {
+                Some(&fam) => app.row(ui, fam, rect),
+                None => crate::blank::outline(ui.painter(), rect.shrink2(egui::vec2(0.0, 2.0))),
+            }
+        });
     }
 
     /// Rows that scroll and are only drawn while on screen: `add` draws font `i` in the row that

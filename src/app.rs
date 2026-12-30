@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use eframe::egui::{self, RichText};
+use eframe::egui::self;
 
 use crate::activate;
 use crate::charmap;
@@ -494,8 +494,12 @@ impl FontApp {
     }
 
     pub(crate) fn visible(&self) -> Vec<usize> {
-        let needle = self.search.to_lowercase();
-        let need = self.text_need();
+        self.matching(self.text_need())
+    }
+
+    /// The fonts of the chosen group that the search and the filter leave, with all the scripts in `need`.
+    pub(crate) fn matching(&self, need: u16) -> Vec<usize> {
+        let needle = self.search.trim().to_lowercase();
         (0..self.families.len())
             .filter(|&i| {
                 let f = &self.families[i];
@@ -613,30 +617,6 @@ impl eframe::App for FontApp {
 }
 
 impl FontApp {
-    /// Why the list is empty and what to do about it; the first rule that fits wins.
-    pub(crate) fn empty_text(&self) -> String {
-        if !self.scan_done && self.families.is_empty() {
-            return "Scanning your fonts…".into();
-        }
-        let need = self.text_need();
-        if need != 0 {
-            return format!("No fonts support {}. Show all fonts to see everything.", crate::samples::script_names(need));
-        }
-        if !self.search.is_empty() {
-            return format!("No fonts match \u{201C}{}\u{201D}. Clear the search or pick another source.", self.search);
-        }
-        if self.my.and_then(|i| self.mine.groups.get(i)).is_some_and(|g| g.families.is_empty()) {
-            return "This collection is empty. Right-click a font to add it.".into();
-        }
-        match self.collection {
-            Some(Collection::TurnedOn) => "Nothing is turned on yet. Turn a font on with its switch.".into(),
-            Some(Collection::Variable) => "No variable fonts found. Fonts with adjustable weight or width appear here.".into(),
-            Some(Collection::ManyWeights) => "No families with more than 3 weights here. Try All fonts.".into(),
-            Some(c) => format!("No {} fonts here. Try All fonts.", c.label()),
-            None => "No fonts match.".into(),
-        }
-    }
-
     /// A window over the app has the person's attention.
     pub(crate) fn dialog_open(&self) -> bool {
         self.support_qr.is_some() || self.fontbase_offer.is_some() || self.pending_bulk.is_some()
@@ -657,10 +637,9 @@ impl FontApp {
             let visible = self.visible();
             match self.view {
                 grid::View::Reel => self.reel(ui, &visible),
-                _ if visible.is_empty() => {
-                    ui.centered_and_justified(|ui| {
-                        ui.label(RichText::new(self.empty_text()).size(theme::size::BODY).color(color::ink_muted()));
-                    });
+                _ if visible.is_empty() && !self.finding() => {
+                    let area = ui.available_rect_before_wrap();
+                    self.blank_page(ui, area.with_max_y(area.bottom() - crate::bar::ROOM));
                 }
                 grid::View::Grid => self.grid(ui, &visible),
                 grid::View::List => self.list(ui, &visible),
