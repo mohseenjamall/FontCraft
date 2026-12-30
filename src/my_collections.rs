@@ -245,7 +245,7 @@ impl FontApp {
             // F2 and Delete do what the right-click menu does, for keyboard users.
             let key = |k| row.has_focus() && ui.input(|input| input.key_pressed(k));
             let (mut rename, mut delete) = (key(egui::Key::F2), key(egui::Key::Delete));
-            row.context_menu(|ui| {
+            widgets::menu(egui::Popup::context_menu(&row), |ui| {
                 ui.set_width(MENU_WIDTH / 1.5);
                 ui.spacing_mut().item_spacing.y = 2.0;
                 // A custom row does not close its menu by itself.

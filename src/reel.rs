@@ -224,38 +224,25 @@ impl Reel {
 }
 
 impl FontApp {
-    pub(crate) fn reel(&mut self, ui: &mut egui::Ui) {
-        let visible = self.visible();
-        let need = self.text_need();
-        let margin = egui::Margin { left: space::XL as i8, right: space::XL as i8, top: 8, bottom: space::M as i8 };
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(color::paper()).inner_margin(margin)).show(ui, |ui| {
-            if need != 0 {
-                self.filter_notice(ui, need);
-            }
-            self.forget_missing();
-            if !visible.is_empty() {
-                self.bulk_bar(ui, &visible);
-                ui.add_space(space::XS);
-            }
-            let room = ui.available_size();
-            let (all, _) = ui.allocate_exact_size(room, Sense::hover());
-            let row = Rect::from_min_max(egui::pos2(all.left(), all.bottom() - crate::keep::ROW_H), all.max);
-            let card = Rect::from_min_max(all.min, egui::pos2(all.right(), row.top() - space::M));
-            let stage = self.stage_colors(ui.ctx());
-            if self.reel.comparing {
-                self.compare_card(ui, card, stage);
-            } else if visible.is_empty() {
-                let text = self.empty_text();
-                let label = egui::Label::new(RichText::new(text).size(theme::size::BODY).color(color::ink_muted()));
-                ui.put(card, label);
-            } else {
-                self.reel_card(ui, card, stage, &visible);
-            }
-            // A click on a kept font can change the list, so the row goes last.
-            if !visible.is_empty() || !self.reel.kept.is_empty() {
-                self.kept_row(ui, row, &visible);
-            }
-        });
+    pub(crate) fn reel(&mut self, ui: &mut egui::Ui, visible: &[usize]) {
+        self.forget_missing();
+        let (all, _) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
+        let row_bottom = all.bottom() - crate::bar::ROOM;
+        let row = Rect::from_min_max(egui::pos2(all.left(), row_bottom - crate::keep::ROW_H), egui::pos2(all.right(), row_bottom));
+        let card = Rect::from_min_max(all.min, egui::pos2(all.right(), row.top() - space::M));
+        let stage = self.stage_colors(ui.ctx());
+        if self.reel.comparing {
+            self.compare_card(ui, card, stage);
+        } else if visible.is_empty() {
+            let text = self.empty_text();
+            ui.put(card, egui::Label::new(RichText::new(text).size(theme::size::BODY).color(color::ink_muted())));
+        } else {
+            self.reel_card(ui, card, stage, visible);
+        }
+        // A click on a kept font can change the list, so the row goes last.
+        if !visible.is_empty() || !self.reel.kept.is_empty() {
+            self.kept_row(ui, row, visible);
+        }
     }
 
     /// The colours of the reel this frame: it fades from one backdrop to the next.
@@ -608,7 +595,10 @@ pub(crate) mod tests {
             self.clock += 1.0 / 60.0;
             let screen_rect = Some(Rect::from_min_size(Pos2::ZERO, self.size));
             let input = egui::RawInput { screen_rect, time: Some(self.clock), events, ..Default::default() };
-            self.ctx.run_ui(input, |ui| self.app.reel(ui)).textures_delta.clear();
+            self.ctx.run_ui(input, |ui| {
+                let visible = self.app.visible();
+                self.app.reel(ui, &visible);
+            }).textures_delta.clear();
         }
 
         /// Frames with these events in the first one, until the reel stands still.
@@ -657,7 +647,7 @@ pub(crate) mod tests {
         b.run(vec![key(Key::ArrowRight)]);
         assert_eq!(b.app.reel.weights.get("C"), Some(&1));
 
-        let middle = egui::pos2(400.0, 340.0);
+        let middle = egui::pos2(400.0, 250.0);
         b.run(vec![egui::Event::PointerMoved(middle)]);
         b.run(vec![wheel(-1.0)]);
         assert_eq!(now(&b.app), "D", "scrolling down goes down the list");
@@ -680,14 +670,14 @@ pub(crate) mod tests {
     fn dragging_turns_the_reel_without_opening_anything() {
         let faces = (0..30).map(|i| Face { family: format!("F{i:02}"), ..face("Regular", 400, false, None) }).collect();
         let mut b = Bench::new(faces);
-        b.run(vec![egui::Event::PointerMoved(egui::pos2(400.0, 340.0))]);
-        b.frame(vec![button(egui::pos2(400.0, 340.0), true)]);
+        b.run(vec![egui::Event::PointerMoved(egui::pos2(400.0, 250.0))]);
+        b.frame(vec![button(egui::pos2(400.0, 250.0), true)]);
         for i in 1..=10 {
-            b.frame(vec![egui::Event::PointerMoved(egui::pos2(400.0, 340.0 - 30.0 * i as f32))]);
+            b.frame(vec![egui::Event::PointerMoved(egui::pos2(400.0, 250.0 - 30.0 * i as f32))]);
         }
-        b.frame(vec![button(egui::pos2(400.0, 40.0), false)]);
+        b.frame(vec![button(egui::pos2(400.0, 10.0), false)]);
         b.run(vec![]);
-        assert!(b.app.reel.index >= 2, "300 points up is past two fonts, got {}", b.app.reel.index);
+        assert!(b.app.reel.index >= 2, "240 points up is past two fonts, got {}", b.app.reel.index);
         assert_eq!(b.app.selected, None);
     }
 
@@ -703,7 +693,8 @@ pub(crate) mod tests {
             let input = egui::RawInput { events, time: Some(i as f64 / 60.0), ..Default::default() };
             let mut out = ctx.run_ui(input, |ui| {
                 egui::Panel::top("t").show(ui, |ui| ui.add(egui::TextEdit::multiline(&mut text)).request_focus());
-                app.reel(ui);
+                let visible = app.visible();
+                app.reel(ui, &visible);
             });
             out.textures_delta.clear();
         }

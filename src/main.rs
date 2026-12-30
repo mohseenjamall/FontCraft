@@ -1,6 +1,8 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 mod activate;
 mod archive;
+mod bar;
+mod bulk;
 mod charmap;
 // Built on every OS so its file logic is tested on Windows too; only used on macOS and Linux.
 mod activate_unix;
@@ -222,7 +224,8 @@ fn main() -> eframe::Result {
             }
             if let Some(name) = &collection {
                 match collections::Collection::parse(name) {
-                    Some(c) => app.set_collection(Some(c)),
+                    Some(collections::Collection::TurnedOn) => app.set_collection(Some(collections::Collection::TurnedOn)),
+                    chip @ Some(_) => app.chip = chip,
                     // Not a built-in one: one of the person's own, by name.
                     None => app.set_my(app.mine.groups.iter().position(|g| &g.name == name)),
                 }

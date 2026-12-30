@@ -69,9 +69,8 @@ impl FontApp {
                     // The same menu the right-click opens, for anyone without a right button
                     // (and for keyboard users, who can reach this button with Tab).
                     let button = widgets::paper_button(ui, "Add to collection…").on_hover_text("Add or remove this font in your collections");
-                    egui::Popup::menu(&button)
-                        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                        .show(|ui| self.collection_menu(ui, &name));
+                    let popup = egui::Popup::menu(&button).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+                    widgets::menu(popup, |ui| self.collection_menu(ui, &name));
                 });
                 if can_remove {
                     ui.add_space(theme::space::XS);

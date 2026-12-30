@@ -1,4 +1,4 @@
-//! The left sidebar: the add menu, the library rows, filter chips, own collections, folders,
+//! The left sidebar: the add menu, the library rows, own collections, folders,
 //! this computer's fonts and the support row.
 use eframe::egui::{self, Color32, FontId, RichText, Stroke};
 
@@ -120,21 +120,6 @@ pub(crate) fn header_with_add(ui: &mut egui::Ui, title: &str, hint: &str) -> boo
     clicked
 }
 
-/// A small pill that toggles a filter; cobalt while chosen.
-fn chip(ui: &mut egui::Ui, label: &str, chosen: bool) -> egui::Response {
-    let text = if chosen { Color32::WHITE } else { color::CHROME_TEXT_DIM };
-    let galley = ui.painter().layout_no_wrap(label.to_owned(), FontId::proportional(theme::size::SECONDARY), text);
-    let (rect, response) = ui.allocate_exact_size(galley.size() + egui::vec2(20.0, 8.0), egui::Sense::click());
-    let fill = match (chosen, response.hovered()) {
-        (true, _) => color::COBALT,
-        (false, true) => color::CHROME_HOVER,
-        (false, false) => Color32::TRANSPARENT,
-    };
-    ui.painter().rect(rect, rect.height() / 2.0, fill, Stroke::new(1.0, color::CHROME_LINE), egui::StrokeKind::Inside);
-    ui.painter().galley(rect.center() - galley.size() / 2.0, galley, text);
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
-}
-
 /// The heading above a group of rows, with the space around it.
 fn heading(ui: &mut egui::Ui, title: &str) {
     ui.add_space(theme::space::M);
@@ -152,9 +137,7 @@ impl FontApp {
                 self.add_menu(ui);
                 ui.add_space(theme::space::S);
                 // The rows scroll; the add button above and the footer below stay in view.
-                let mut footer = 40.0;
-                footer += if self.scan_done { 0.0 } else { 20.0 };
-                footer += if self.notice_in_sidebar() && self.notice.is_some() { 36.0 } else { 0.0 };
+                let footer = 40.0;
                 egui::ScrollArea::vertical()
                     .id_salt("sidebar_groups")
                     .auto_shrink([false, false])
@@ -165,17 +148,6 @@ impl FontApp {
                     if sidebar_row(ui, Icon::Heart, "Support FontCraft", 0, false, false).0.clicked() {
                         self.open_support(ui.ctx());
                     }
-                    if !self.scan_done {
-                        let status = format!("Scanning… {} families", self.families.len());
-                        ui.label(RichText::new(status).font(FontId::new(theme::size::META, theme::mono())).color(color::CHROME_TEXT_MUTED));
-                    }
-                    if self.notice_in_sidebar() && let Some(note) = self.notice.clone() {
-                        let label = egui::Label::new(RichText::new(note).size(theme::size::SECONDARY).color(color::danger()))
-                            .sense(egui::Sense::click());
-                        if ui.add(label).on_hover_text("Click to dismiss").clicked() {
-                            self.notice = None;
-                        }
-                    }
                 });
             });
     }
@@ -185,7 +157,7 @@ impl FontApp {
         let button = ui
             .vertical_centered_justified(|ui| widgets::primary_button(ui, "+ Add fonts"))
             .inner;
-        egui::Popup::menu(&button).show(|ui| {
+        widgets::menu(egui::Popup::menu(&button), |ui| {
             ui.set_width(180.0);
             ui.spacing_mut().item_spacing.y = 2.0;
             // A custom row does not close its menu by itself, so each choice does.
@@ -226,9 +198,6 @@ impl FontApp {
         if row.on_hover_text(on.hint()).clicked() {
             self.set_collection(if chosen { None } else { Some(on) });
         }
-
-        heading(ui, "Filter");
-        self.filter_chips(ui, counts);
 
         ui.add_space(theme::space::M);
         self.my_collections_sidebar(ui);
@@ -278,19 +247,5 @@ impl FontApp {
             self.set_source(Some(i));
         }
         removed
-    }
-
-    /// The built-in collections as chips; clicking the chosen one clears it.
-    fn filter_chips(&mut self, ui: &mut egui::Ui, counts: [usize; 5]) {
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
-            for c in &Collection::ALL[1..] {
-                let chosen = self.collection == Some(*c);
-                let hint = format!("{} ({} families)", c.hint(), counts[c.index()]);
-                if chip(ui, c.label(), chosen).on_hover_text(hint).clicked() {
-                    self.set_collection(if chosen { None } else { Some(*c) });
-                }
-            }
-        });
     }
 }

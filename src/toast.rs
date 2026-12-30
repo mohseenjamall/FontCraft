@@ -1,4 +1,6 @@
 //! The message at the bottom of the window that says what just happened, with a way back.
+use std::path::PathBuf;
+
 use eframe::egui;
 
 use crate::app::FontApp;
@@ -15,6 +17,8 @@ const TOAST_SECS: f64 = 6.0;
 pub enum Undo {
     /// The view FontCraft opened in before.
     Home(View),
+    /// Files a whole group's button turned on (or off).
+    Bulk { files: Vec<PathBuf>, on: bool },
     /// A font picked from a comparison: whether that turned it on, and what was kept.
     Pick { family: String, turned_on: bool, kept: Vec<Kept> },
 }
@@ -40,8 +44,9 @@ impl FontApp {
     /// Draws the message, and takes the change back when Undo is clicked.
     pub(crate) fn show_toast(&mut self, ctx: &egui::Context) {
         let now = ctx.input(|i| i.time);
-        // On the reel it stands above the bar and the kept fonts, which it may be about.
-        let up = if self.view == View::Reel { crate::reel::BAR_H + crate::keep::ROW_H + 2.0 * space::M } else { 0.0 };
+        // Over the floating bar; on the reel also over the kept fonts, which it may be about.
+        let up = crate::bar::ROOM + if self.view == View::Reel { crate::reel::BAR_H + crate::keep::ROW_H + 2.0 * space::M } else { space::XS };
+        let at = self.stage.center_bottom() - egui::vec2(0.0, up);
         let Some(toast) = &mut self.toast else { return };
         let until = *toast.until.get_or_insert(now + TOAST_SECS);
         if now >= until {
@@ -52,7 +57,8 @@ impl FontApp {
         let mut clicked = false;
         egui::Area::new(egui::Id::unique("toast"))
             .order(egui::Order::Foreground)
-            .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -space::XL - up))
+            .pivot(egui::Align2::CENTER_BOTTOM)
+            .fixed_pos(at)
             .show(ctx, |ui| {
                 egui::Frame::NONE
                     .fill(color::HEADER)
@@ -60,6 +66,8 @@ impl FontApp {
                     .corner_radius(theme::radius::CONTROL)
                     .inner_margin(egui::Margin::symmetric(space::L as i8, space::S as i8))
                     .show(ui, |ui| {
+                        // As tall as the button, so the text lines up with it.
+                        ui.spacing_mut().interact_size.y = 28.0;
                         ui.horizontal(|ui| {
                             ui.label(egui::RichText::new(&toast.text).color(color::CHROME_TEXT));
                             if toast.undo.is_some() {
@@ -71,6 +79,7 @@ impl FontApp {
         if clicked && let Some(undo) = self.toast.take().and_then(|t| t.undo) {
             match undo {
                 Undo::Home(old) => self.unpin_view(old),
+                Undo::Bulk { files, on } => self.undo_bulk(&files, on),
                 Undo::Pick { family, turned_on, kept } => self.unpick(&family, turned_on, kept),
             }
         }

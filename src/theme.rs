@@ -66,6 +66,16 @@ impl Palette {
         danger: hex(0xFF, 0xD9, 0xD5),
     };
 
+    /// The floating bar, menus and dialogs, dark in either theme.
+    pub const CHROME: Self = Self {
+        paper: hex(0x15, 0x17, 0x1B),
+        card: hex(0x1F, 0x23, 0x30),
+        selected: hex(0x2A, 0x30, 0x42),
+        canvas_hover: hex(0x2A, 0x30, 0x42),
+        ink_muted: hex(0xA3, 0xA8, 0xB1),
+        ..Self::DARK
+    };
+
     /// Part of the way from this palette to `to`.
     pub fn toward(&self, to: &Self, t: f32) -> Self {
         let mix = |a: Color32, b: Color32| a.lerp_to_gamma(b, t);
@@ -98,6 +108,8 @@ pub mod color {
     pub const CHROME_RAISED: Color32 = hex(0x1F, 0x23, 0x30);
     pub const CHROME_HOVER: Color32 = hex(0x1A, 0x1D, 0x23);
     pub const CHROME_LINE: Color32 = hex(0x2A, 0x2D, 0x33);
+    /// Around the menus and dialogs that float over the fonts.
+    pub const POPUP_LINE: Color32 = hex(0x3A, 0x3F, 0x4A);
     pub const CHROME_TEXT: Color32 = hex(0xE8, 0xEA, 0xEE);
     pub const CHROME_TEXT_DIM: Color32 = hex(0xA3, 0xA8, 0xB1);
     pub const CHROME_TEXT_MUTED: Color32 = hex(0x7B, 0x81, 0x8B);
@@ -152,8 +164,9 @@ pub mod space {
     pub const S: f32 = 8.0;
     pub const M: f32 = 12.0;
     pub const L: f32 = 16.0;
-    pub const XL: f32 = 24.0;
     #[allow(dead_code)] // top of the spacing scale
+    pub const XL: f32 = 24.0;
+    #[allow(dead_code)]
     pub const XXL: f32 = 32.0;
 }
 
@@ -161,6 +174,8 @@ pub mod space {
 pub mod radius {
     pub const CONTROL: f32 = 8.0;
     pub const CARD: f32 = 12.0;
+    /// Dialogs and the floating bar.
+    pub const DIALOG: f32 = 16.0;
 }
 
 pub mod size {
@@ -172,7 +187,6 @@ pub mod size {
     pub const DETAIL: f32 = 20.0;
 }
 
-pub const HEADER_HEIGHT: f32 = 52.0;
 pub const ROW_HEIGHT: f32 = 32.0;
 
 #[cfg(test)] // only the contrast test measures colours
@@ -371,7 +385,7 @@ mod tests {
     }
     #[test] fn text_roles_reach_4_5_on_their_surface() {
         use color::*;
-        for p in [Palette::LIGHT, Palette::DARK, Palette::INK, Palette::COBALT] {
+        for p in [Palette::LIGHT, Palette::DARK, Palette::INK, Palette::COBALT, Palette::CHROME] {
             for (fg, bg) in [(p.ink, p.paper), (p.ink_dim, p.paper), (p.ink_muted, p.paper),
                 (p.ink_muted, p.card), (p.accent, p.paper), (p.accent, p.selected),
                 (p.ink, p.selected), (p.danger, p.card)] {

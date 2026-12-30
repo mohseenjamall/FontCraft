@@ -24,7 +24,7 @@ const BACKDROPS_W: f32 = 3.0 * DOT;
 const SOUND_W: f32 = 132.0;
 const SOUND_NARROW: f32 = 40.0;
 /// From this width on the sound button has its label.
-const WIDE: f32 = 720.0;
+const WIDE: f32 = 700.0;
 const DOT: f32 = 32.0;
 /// How long a kept font's name takes to reach the row.
 const FLIGHT_SECS: f64 = 0.32;
@@ -276,6 +276,7 @@ impl FontApp {
             Some(_) => self.reel.open_at(Some(&k.family)),
             None => {
                 self.search.clear();
+                self.chip = None;
                 self.set_collection(None);
                 self.set_source(None);
                 self.set_my(None);
