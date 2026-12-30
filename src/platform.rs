@@ -87,6 +87,19 @@ pub fn less_motion() -> bool {
     false
 }
 
+/// True when the system is set to Egypt, where InstaPay works.
+pub fn in_egypt() -> bool {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Globalization::{GEOCLASS_NATION, GetUserGeoID};
+        const EGYPT: i32 = 67;
+        // SAFETY: takes a constant and returns a number.
+        unsafe { GetUserGeoID(GEOCLASS_NATION) == EGYPT }
+    }
+    #[cfg(not(windows))]
+    ["LC_ALL", "LC_MONETARY", "LANG"].iter().any(|v| std::env::var(v).is_ok_and(|v| v.contains("_EG")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -94,6 +94,15 @@ pub fn in_chrome<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> 
 /// A question over the whole app, dark in both themes. True once it was closed from outside
 /// (Escape, or a click beside it).
 pub fn dialog(ctx: &egui::Context, id: &str, title: &str, width: f32, add: impl FnOnce(&mut egui::Ui)) -> bool {
+    window(ctx, id, width, |ui| {
+        ui.label(RichText::new(title).font(FontId::new(size::DETAIL, theme::medium())));
+        ui.add_space(space::XS);
+        add(ui);
+    })
+}
+
+/// The frame of a [`dialog`], for one that is laid out in its own way.
+pub fn window(ctx: &egui::Context, id: &str, width: f32, add: impl FnOnce(&mut egui::Ui)) -> bool {
     let frame = egui::Frame::NONE
         .fill(color::SIDEBAR)
         .stroke(Stroke::new(1.0, color::POPUP_LINE))
@@ -103,13 +112,28 @@ pub fn dialog(ctx: &egui::Context, id: &str, title: &str, width: f32, add: impl 
     let shown = egui::Modal::new(egui::Id::unique(id)).frame(frame).backdrop_color(backdrop).show(ctx, |ui| {
         ui.set_width(width);
         ui.style_mut().interaction.selectable_labels = false;
-        in_chrome(ui, |ui| {
-            ui.label(RichText::new(title).font(FontId::new(size::DETAIL, theme::medium())));
-            ui.add_space(space::XS);
-            add(ui);
-        });
+        in_chrome(ui, add);
     });
     shown.should_close()
+}
+
+/// The small dark card that stands beside the sidebar.
+pub const CARD_WIDTH: f32 = 288.0;
+
+pub fn card_frame() -> egui::Frame {
+    egui::Frame::NONE
+        .fill(color::SIDEBAR)
+        .stroke(Stroke::new(1.0, color::POPUP_LINE))
+        .corner_radius(radius::CARD)
+        .inner_margin(egui::Margin::symmetric(16, 14))
+}
+
+/// The first line of such a card, with an × at its end. True when that was clicked.
+pub fn card_title(ui: &mut egui::Ui, text: &str) -> bool {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 24.0), egui::Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+    ui.painter().text(rect.left_center(), egui::Align2::LEFT_CENTER, text, FontId::new(size::TITLE, theme::medium()), color::ink());
+    close(ui, ui.scope_id().with("close card"), rect.right_center() - egui::vec2(10.0, 0.0), "Close").clicked()
 }
 
 /// The magnifier and the letter in front of the two text fields.
@@ -330,9 +354,16 @@ pub fn segmented(ui: &mut egui::Ui, labels: &[&str], selected: usize, marked: Op
 
 /// Tabs on the light canvas, each reachable with Tab. Returns the one clicked this frame.
 pub fn tabs(ui: &mut egui::Ui, labels: &[String], selected: usize) -> Option<usize> {
+    tabs_across(ui, labels, selected, 0.0)
+}
+
+/// [`tabs`] that share at least `room` points between them.
+pub fn tabs_across(ui: &mut egui::Ui, labels: &[String], selected: usize, room: f32) -> Option<usize> {
     const HEIGHT: f32 = 30.0;
     let font = FontId::new(size::BODY, theme::medium());
-    let widths: Vec<f32> = labels.iter().map(|l| ui.painter().layout_no_wrap(l.clone(), font.clone(), Color32::PLACEHOLDER).size().x + 2.0 * space::M).collect();
+    let mut widths: Vec<f32> = labels.iter().map(|l| ui.painter().layout_no_wrap(l.clone(), font.clone(), Color32::PLACEHOLDER).size().x + 2.0 * space::M).collect();
+    let spare = (room - 4.0 - widths.iter().sum::<f32>()).max(0.0) / labels.len().max(1) as f32;
+    widths.iter_mut().for_each(|w| *w += spare);
     let (rect, _) = ui.allocate_exact_size(egui::vec2(widths.iter().sum::<f32>() + 4.0, HEIGHT), egui::Sense::hover());
     ui.painter().rect_stroke(rect, radius::CONTROL, Stroke::new(1.0, color::canvas_line()), egui::StrokeKind::Inside);
     let mut left = rect.left() + 2.0;

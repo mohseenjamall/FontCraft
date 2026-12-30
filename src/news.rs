@@ -1,15 +1,13 @@
 //! What FontCraft has to tell: a newer release, and what is new in this one. Each is a quiet row
 //! at the foot of the sidebar that opens a small card beside it.
-use eframe::egui::{self, FontId, RichText, Stroke};
+use eframe::egui::{self, RichText};
 
 use crate::app::FontApp;
 use crate::notice::Notice;
 use crate::sidebar::{Icon, Row};
-use crate::theme::{self, color, radius, size, space};
+use crate::theme::{color, space};
 use crate::update;
 use crate::widgets;
-
-const WIDTH: f32 = 288.0;
 
 /// How the update is going.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -161,9 +159,7 @@ impl FontApp {
 }
 
 fn title(ui: &mut egui::Ui, text: &str) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 24.0), egui::Sense::hover());
-    ui.painter().text(rect.left_center(), egui::Align2::LEFT_CENTER, text, FontId::new(size::TITLE, theme::medium()), color::ink());
-    if widgets::close(ui, ui.scope_id().with("close card"), rect.right_center() - egui::vec2(10.0, 0.0), "Close").clicked() {
+    if widgets::card_title(ui, text) {
         ui.close();
     }
 }
@@ -174,18 +170,13 @@ fn say(ui: &mut egui::Ui, text: &str) {
 
 /// The card that opens beside `row` when it is clicked, until a click elsewhere or Escape.
 fn card(row: &egui::Response, add: impl FnOnce(&mut egui::Ui)) {
-    let frame = egui::Frame::NONE
-        .fill(color::SIDEBAR)
-        .stroke(Stroke::new(1.0, color::POPUP_LINE))
-        .corner_radius(radius::CARD)
-        .inner_margin(egui::Margin::symmetric(16, 14));
     egui::Popup::from_toggle_button_response(row)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .align(egui::RectAlign::RIGHT_END)
         .gap(26.0)
-        .frame(frame)
+        .frame(widgets::card_frame())
         .show(|ui| {
-            ui.set_width(WIDTH);
+            ui.set_width(widgets::CARD_WIDTH);
             ui.spacing_mut().item_spacing.y = 0.0;
             ui.style_mut().interaction.selectable_labels = false;
             widgets::in_chrome(ui, add);

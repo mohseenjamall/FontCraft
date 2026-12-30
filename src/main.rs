@@ -2,6 +2,7 @@
 mod activate;
 mod archive;
 mod bar;
+mod ask;
 mod blank;
 mod bulk;
 mod cards;
@@ -35,6 +36,7 @@ mod sidebar;
 mod sound;
 mod store;
 mod support;
+mod thanks;
 mod theme;
 mod toast;
 #[cfg(windows)]

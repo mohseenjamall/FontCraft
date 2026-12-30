@@ -101,11 +101,19 @@ impl FontApp {
         }
         // Undo touches only what this run changes: a family can be on in part already.
         let changing: Vec<PathBuf> = files.iter().filter(|f| self.file_on(f) != on).cloned().collect();
+        let turning_on: Vec<String> = if on { self.off_names(shown) } else { Vec::new() };
         self.notice = self.set_files(&files, on, key, store).err();
         if self.notice.is_none() {
+            self.count_turned_on(&turning_on);
             let text = format!("{} turned {}", fonts(changed), on_or_off(on));
             self.toast = Some(Toast::with_undo(text, Undo::Bulk { files: changing, on }));
         }
+    }
+
+    /// The families in `shown` that turning on would change.
+    fn off_names(&self, shown: &[usize]) -> Vec<String> {
+        let off = |f: &&crate::app::Family| self.can_toggle(f) && !all_active(&self.active, &self.disabled, f);
+        shown.iter().map(|&i| &self.families[i]).filter(off).map(|f| f.name.clone()).collect()
     }
 
     pub(crate) fn undo_bulk(&mut self, files: &[PathBuf], on: bool) {

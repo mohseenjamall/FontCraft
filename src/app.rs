@@ -182,9 +182,8 @@ pub struct FontApp {
     pub(crate) open_news: bool,
     /// Set while "Update now" downloads and swaps the program.
     pub(crate) installing: Option<Receiver<Result<(), crate::notice::Notice>>>,
-    /// The InstaPay QR while the support window is open.
-    support_qr: Option<egui::TextureHandle>,
-    support_error: Option<String>,
+    support: Option<crate::support::Support>,
+    pub(crate) asking: crate::ask::Asking,
     /// FontBase's data folder when there is one, and what an import would bring while it asks.
     pub(crate) fontbase_data: Option<PathBuf>,
     pub(crate) fontbase_offer: Option<Result<crate::fontbase_import::Found, String>>,
@@ -273,8 +272,8 @@ impl FontApp {
             updated: false,
             open_news: false,
             installing: None,
-            support_qr: None,
-            support_error: None,
+            support: None,
+            asking: crate::ask::Asking::load(),
             fontbase_data: crate::fontbase_import::data_dir(),
             fontbase_offer: None,
             frames: 0,
@@ -338,7 +337,8 @@ impl FontApp {
             return;
         }
         let files = fam.files();
-        let result = if all_active(&self.active, &self.disabled, fam) {
+        let was_on = all_active(&self.active, &self.disabled, fam);
+        let result = if was_on {
             activate::turn_off_in(key, store, &files)
         } else {
             activate::turn_on_in(key, store, &files)
@@ -348,6 +348,9 @@ impl FontApp {
         self.disabled = activate::read_disabled(store);
         self.notice = result.err();
         self.refresh_counts();
+        if !was_on && self.notice.is_none() {
+            self.count_turned_on(&[name.to_owned()]);
+        }
     }
 
     pub fn set_text(&mut self, text: String) {
@@ -601,17 +604,14 @@ impl eframe::App for FontApp {
         }
         self.sidebar(ui);
         let covered = self.details(ui);
-        if let Some(qr) = &self.support_qr
-            && crate::support::dialog(&ctx, qr, &mut self.support_error)
-        {
-            self.support_qr = None;
-        }
+        self.support_window(&ctx);
         self.fontbase_dialog(&ctx);
         self.bulk_dialog(&ctx);
         if !covered {
             self.main(ui);
             self.bar(&ctx);
         }
+        self.ask_card(&ctx);
         self.show_toast(&ctx);
     }
 }
@@ -619,12 +619,24 @@ impl eframe::App for FontApp {
 impl FontApp {
     /// A window over the app has the person's attention.
     pub(crate) fn dialog_open(&self) -> bool {
-        self.support_qr.is_some() || self.fontbase_offer.is_some() || self.pending_bulk.is_some()
+        self.support.is_some() || self.fontbase_offer.is_some() || self.pending_bulk.is_some()
     }
 
     pub fn open_support(&mut self, ctx: &egui::Context) {
-        self.support_error = None;
-        self.support_qr = Some(crate::support::load_qr(ctx));
+        self.support = Some(crate::support::Support::new(ctx));
+    }
+
+    fn support_window(&mut self, ctx: &egui::Context) {
+        let Some(used) = self.support.as_mut().map(|s| s.show(ctx)) else { return };
+        if used.went {
+            self.asking.supported();
+        }
+        if let Some(fix) = used.link {
+            self.mend(ctx, fix);
+        }
+        if used.close {
+            self.support = None;
+        }
     }
 
     /// Everything beside the sidebar: the header, then the fonts in the chosen view.
@@ -714,8 +726,8 @@ pub(crate) mod tests {
             updated: false,
             open_news: false,
                 installing: None,
-                support_qr: None,
-                support_error: None,
+                support: None,
+                asking: Default::default(),
                 fontbase_data: None,
                 fontbase_offer: None,
                 archive_import: None,
