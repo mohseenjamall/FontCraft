@@ -54,6 +54,16 @@ impl Motion {
         self.mode == Mode::Rest
     }
 
+    /// Fonts per second, in either direction.
+    pub fn speed(&self) -> f32 {
+        self.vel.abs()
+    }
+
+    /// Whether the reel ran into either end of `len` fonts.
+    pub fn past_end(&self, len: usize) -> bool {
+        self.pos < -0.06 || self.pos > last(len) + 0.06
+    }
+
     /// The font nearest the middle of a reel of `len` fonts.
     pub fn nearest(&self, len: usize) -> usize {
         (self.pos.round().max(0.0) as usize).min(len.saturating_sub(1))

@@ -236,7 +236,7 @@ impl FontApp {
             home,
             view_store,
             toast: None,
-            reel: crate::reel::Reel::new(),
+            reel: crate::reel::Reel::with_sound(crate::sound::file()),
             selected: None,
             selected_face: 0,
             active: activate::read_active(&activate::key()),

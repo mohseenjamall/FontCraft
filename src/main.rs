@@ -24,6 +24,7 @@ mod reel_motion;
 mod samples;
 mod scan;
 mod sidebar;
+mod sound;
 mod store;
 mod support;
 mod theme;

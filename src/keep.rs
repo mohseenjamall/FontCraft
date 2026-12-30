@@ -4,6 +4,7 @@ use eframe::egui::{self, Color32, FontFamily, FontId, Rect, Sense, Stroke, emath
 use crate::app::FontApp;
 use crate::reel::stops;
 use crate::reel_draw::one_line;
+use crate::sound::Sound;
 use crate::theme::{self, Palette, color, space};
 use crate::toast::Toast;
 use crate::widgets;
@@ -19,6 +20,11 @@ const NAME_SIZE: f32 = 18.0;
 /// Room for the Compare button and for the three backdrops.
 const BUTTON_W: f32 = 112.0;
 const BACKDROPS_W: f32 = 3.0 * DOT;
+/// Room for the sound button, with and without its label.
+const SOUND_W: f32 = 132.0;
+const SOUND_NARROW: f32 = 40.0;
+/// From this width on the sound button has its label.
+const WIDE: f32 = 720.0;
 const DOT: f32 = 32.0;
 /// How long a kept font's name takes to reach the row.
 const FLIGHT_SECS: f64 = 0.32;
@@ -97,9 +103,15 @@ impl FontApp {
         let kept = self.reel.kept.clone();
         let boxes = kept.len() as f32;
         let button_w = if kept.len() > 1 { BUTTON_W } else { 0.0 };
+        let sound_w = match crate::sound::PLAYS {
+            true if row.width() >= WIDE => SOUND_W,
+            true => SOUND_NARROW,
+            false => 0.0,
+        };
+        let tools_w = BACKDROPS_W + sound_w;
         // In a narrow window the kept fonts need the room more.
-        let backdrops = !self.reel.comparing && row.width() >= boxes * (BOX_MIN + space::S) + button_w + BACKDROPS_W;
-        let room = row.width() - button_w - if backdrops { BACKDROPS_W } else { 0.0 };
+        let tools = !self.reel.comparing && row.width() >= boxes * (BOX_MIN + space::S) + button_w + tools_w;
+        let room = row.width() - button_w - if tools { tools_w } else { 0.0 };
         let most = (room / boxes.max(1.0) - space::S).min(BOX_W);
         let (mut x, mut go, mut remove) = (row.left(), None, None);
         for (at, k) in kept.iter().enumerate() {
@@ -121,12 +133,21 @@ impl FontApp {
                 self.compare(!self.reel.comparing);
             }
         } else {
-            let hint = if kept.is_empty() { "Scroll to spin through fonts. Press Space to keep one." } else { "Keep one more to compare them." };
-            let galley = one_line(ui.ctx(), hint, theme::size::SECONDARY, row.right() - BACKDROPS_W - space::S - x);
+            let room = row.right() - tools_w - space::S - x;
+            let hint = match kept.is_empty() {
+                true if room >= 300.0 => "Scroll to spin through fonts. Press Space to keep one.",
+                true => "Press Space to keep a font.",
+                false => "Keep one more to compare them.",
+            };
+            let galley = one_line(ui.ctx(), hint, theme::size::SECONDARY, room);
             ui.painter().galley(egui::pos2(x, row.center().y - galley.size().y / 2.0), galley, color::ink_dim());
         }
-        if backdrops {
-            self.backdrops(ui, row);
+        if tools {
+            self.backdrops(ui, Rect::from_min_max(row.min, egui::pos2(row.right() - sound_w, row.bottom())));
+            if sound_w > 0.0 {
+                let cell = Rect::from_min_max(egui::pos2(row.right() - sound_w + space::S, row.top()), row.max);
+                self.sound_button(ui, cell);
+            }
         }
         if let Some(at) = remove {
             self.reel.kept.remove(at);
@@ -226,6 +247,23 @@ impl FontApp {
             if resp.clicked() {
                 self.reel.backdrop = b;
             }
+        }
+    }
+
+    /// Goes round ratchet, soft and off, and lets the new one be heard.
+    fn sound_button(&mut self, ui: &mut egui::Ui, cell: Rect) {
+        let sound = self.reel.sound;
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(cell).layout(egui::Layout::right_to_left(egui::Align::Center)));
+        let label = format!("Sound: {}", sound.as_str());
+        let resp = if cell.width() > SOUND_NARROW { widgets::paper_button(&mut ui, &label) } else { widgets::speaker(&mut ui, sound != Sound::Off).on_hover_text(&label) };
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+        if resp.clicked() {
+            self.reel.sound = sound.next();
+            if let Err(e) = self.reel.sound.write(&self.reel.sound_store) {
+                eprintln!("could not remember the sound: {e}");
+            }
+            let now = ui.input(|i| i.time);
+            self.reel.player.tick(self.reel.sound, 6.0, false, now);
         }
     }
 

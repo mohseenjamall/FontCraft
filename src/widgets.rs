@@ -60,6 +60,26 @@ pub fn paper_toggle(ui: &mut egui::Ui, label: &str, on: bool) -> Response {
     response
 }
 
+/// A square button with a speaker, crossed out when `on` is false.
+pub fn speaker(ui: &mut egui::Ui, on: bool) -> Response {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(30.0, 30.0), egui::Sense::click());
+    let fill = if response.hovered() { color::canvas_hover() } else { Color32::TRANSPARENT };
+    let line = if response.has_focus() { color::accent() } else { color::canvas_line() };
+    let painter = ui.painter();
+    painter.rect(rect, radius::CONTROL, fill, Stroke::new(1.0, line), egui::StrokeKind::Inside);
+    let p = |x: f32, y: f32| rect.center() + egui::vec2(x, y);
+    let stroke = Stroke::new(1.3, color::ink());
+    painter.add(egui::Shape::closed_line(vec![p(-7.0, -2.0), p(-4.0, -2.0), p(-0.5, -5.0), p(-0.5, 5.0), p(-4.0, 2.0), p(-7.0, 2.0)], stroke));
+    if on {
+        painter.add(egui::Shape::line(vec![p(2.5, -2.5), p(3.5, 0.0), p(2.5, 2.5)], stroke));
+        painter.add(egui::Shape::line(vec![p(5.0, -4.5), p(6.8, 0.0), p(5.0, 4.5)], stroke));
+    } else {
+        painter.line_segment([p(2.5, -2.5), p(7.0, 2.5)], stroke);
+        painter.line_segment([p(2.5, 2.5), p(7.0, -2.5)], stroke);
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 /// Small heading above a group on the light canvas (the waterfall list).
 pub fn paper_section_label(ui: &mut egui::Ui, text: &str) {
     ui.label(RichText::new(text).font(FontId::new(size::BODY, theme::medium())).color(color::ink_dim()));

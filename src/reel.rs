@@ -2,12 +2,14 @@
 //! itself lives in `reel_motion.rs` and the drawing in `reel_draw.rs`; this is which font is in the
 //! middle, in which weight, and what the hand and keys do.
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use eframe::egui::{self, Key, Pos2, Rect, RichText, Sense, Stroke};
 
 use crate::app::{Family, FontApp};
 use crate::keep::{Backdrop, Kept};
 use crate::reel_motion::Motion;
+use crate::sound::{Player, Sound};
 use crate::theme::{self, Palette, color, space};
 
 pub const SIZE_MIN: f32 = 40.0;
@@ -126,6 +128,12 @@ pub struct Reel {
     pub(crate) backdrop: Backdrop,
     /// The colours shown now, on their way to the backdrop's.
     pub(crate) stage: Option<Palette>,
+    pub(crate) sound: Sound,
+    /// Where the choice of sound is saved (empty in tests).
+    pub(crate) sound_store: PathBuf,
+    pub(crate) player: Player,
+    /// Past either end last frame, so hitting it sounds once.
+    past_end: bool,
 }
 
 impl Reel {
@@ -147,7 +155,16 @@ impl Reel {
             flight: None,
             backdrop: Backdrop::Card,
             stage: None,
+            sound: Sound::Ratchet,
+            sound_store: PathBuf::new(),
+            player: Player::default(),
+            past_end: false,
         }
+    }
+
+    /// A reel that sounds as saved at `store`.
+    pub fn with_sound(store: PathBuf) -> Self {
+        Self { sound: Sound::read(&store), sound_store: store, ..Self::new() }
     }
 
     /// Stands on `family` when the reel opens (the one whose details are open), else where it was.
@@ -274,11 +291,20 @@ impl FontApp {
         let act = self.reel_input(ui, &resp, rows, ruler, visible);
         let now = ui.input(|i| i.time);
         let dt = ui.input(|i| i.stable_dt);
+        self.reel.player.wake(self.reel.sound);
         self.reel.motion.calm = crate::platform::less_motion();
         let moving = self.reel.motion.advance(dt, now, visible.len());
         let names: Vec<&str> = visible.iter().map(|&i| self.families[i].name.as_str()).collect();
         self.reel.settle_on(&names);
-        self.reel.touched |= self.reel.index != was;
+        if self.reel.index != was {
+            self.reel.touched = true;
+            self.reel.player.tick(self.reel.sound, self.reel.motion.speed(), false, now);
+        }
+        let past_end = self.reel.motion.past_end(visible.len());
+        if past_end && !self.reel.past_end && self.reel.motion.speed() > 1.5 {
+            self.reel.player.tick(self.reel.sound, self.reel.motion.speed(), true, now);
+        }
+        self.reel.past_end = past_end;
         if moving {
             self.loader.moving = true;
             ui.ctx().request_repaint();
