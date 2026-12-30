@@ -52,6 +52,14 @@ pub fn paper_button(ui: &mut egui::Ui, label: &str) -> Response {
     button(ui, label, Color32::TRANSPARENT, color::canvas_hover(), color::selected(), Stroke::new(1.0, color::canvas_line()), text)
 }
 
+/// A [`paper_button`] that stays pressed while `on`.
+pub fn paper_toggle(ui: &mut egui::Ui, label: &str, on: bool) -> Response {
+    let (fill, line) = if on { (color::selected(), color::accent()) } else { (Color32::TRANSPARENT, color::canvas_line()) };
+    let response = button(ui, label, fill, color::canvas_hover(), color::selected(), Stroke::new(1.0, line), color::ink());
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, label));
+    response
+}
+
 /// Small heading above a group on the light canvas (the waterfall list).
 pub fn paper_section_label(ui: &mut egui::Ui, text: &str) {
     ui.label(RichText::new(text).font(FontId::new(size::BODY, theme::medium())).color(color::ink_dim()));

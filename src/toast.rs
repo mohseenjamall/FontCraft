@@ -1,0 +1,78 @@
+//! The message at the bottom of the window that says what just happened, with a way back.
+use eframe::egui;
+
+use crate::app::FontApp;
+use crate::grid::View;
+use crate::keep::Kept;
+use crate::theme::{self, color, space};
+use crate::widgets;
+
+/// How long the message stays.
+const TOAST_SECS: f64 = 6.0;
+
+/// What the Undo button takes back.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Undo {
+    /// The view FontCraft opened in before.
+    Home(View),
+    /// A font picked from a comparison: whether that turned it on, and what was kept.
+    Pick { family: String, turned_on: bool, kept: Vec<Kept> },
+}
+
+pub struct Toast {
+    pub text: String,
+    pub undo: Option<Undo>,
+    /// Set the first time it is drawn.
+    until: Option<f64>,
+}
+
+impl Toast {
+    pub fn new(text: impl Into<String>) -> Self {
+        Self { text: text.into(), undo: None, until: None }
+    }
+
+    pub fn with_undo(text: impl Into<String>, undo: Undo) -> Self {
+        Self { undo: Some(undo), ..Self::new(text) }
+    }
+}
+
+impl FontApp {
+    /// Draws the message, and takes the change back when Undo is clicked.
+    pub(crate) fn show_toast(&mut self, ctx: &egui::Context) {
+        let now = ctx.input(|i| i.time);
+        // On the reel it stands above the bar and the kept fonts, which it may be about.
+        let up = if self.view == View::Reel { crate::reel::BAR_H + crate::keep::ROW_H + 2.0 * space::M } else { 0.0 };
+        let Some(toast) = &mut self.toast else { return };
+        let until = *toast.until.get_or_insert(now + TOAST_SECS);
+        if now >= until {
+            self.toast = None;
+            return;
+        }
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(until - now));
+        let mut clicked = false;
+        egui::Area::new(egui::Id::unique("toast"))
+            .order(egui::Order::Foreground)
+            .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -space::XL - up))
+            .show(ctx, |ui| {
+                egui::Frame::NONE
+                    .fill(color::HEADER)
+                    .stroke(egui::Stroke::new(1.0, color::CHROME_LINE))
+                    .corner_radius(theme::radius::CONTROL)
+                    .inner_margin(egui::Margin::symmetric(space::L as i8, space::S as i8))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new(&toast.text).color(color::CHROME_TEXT));
+                            if toast.undo.is_some() {
+                                clicked = widgets::ghost_button(ui, "Undo").clicked();
+                            }
+                        });
+                    });
+            });
+        if clicked && let Some(undo) = self.toast.take().and_then(|t| t.undo) {
+            match undo {
+                Undo::Home(old) => self.unpin_view(old),
+                Undo::Pick { family, turned_on, kept } => self.unpick(&family, turned_on, kept),
+            }
+        }
+    }
+}

@@ -3,19 +3,8 @@ use eframe::egui;
 
 use crate::app::FontApp;
 use crate::grid::View;
-use crate::theme::{self, color, space};
+use crate::toast::{Toast, Undo};
 use crate::widgets;
-
-/// How long the message stays.
-const TOAST_SECS: f64 = 6.0;
-
-/// A message at the bottom of the window; `undo` is the default view to go back to.
-pub struct Toast {
-    text: String,
-    undo: Option<View>,
-    /// Set the first time it is drawn.
-    until: Option<f64>,
-}
 
 impl FontApp {
     /// Grid, List and Reel, then the pin. Switching a view only lasts until the app closes.
@@ -39,54 +28,20 @@ impl FontApp {
     fn pin_view(&mut self, v: View) {
         let old = self.home;
         self.toast = Some(match self.save_home(v) {
-            Ok(()) => Toast { text: format!("FontCraft will open in {}", v.label()), undo: Some(old), until: None },
-            Err(e) => Toast { text: format!("Couldn't save the default view: {e}"), undo: None, until: None },
+            Ok(()) => Toast::with_undo(format!("FontCraft will open in {}", v.label()), Undo::Home(old)),
+            Err(e) => Toast::new(format!("Couldn't save the default view: {e}")),
         });
+    }
+
+    /// Takes a pin back.
+    pub(crate) fn unpin_view(&mut self, old: View) {
+        self.toast = self.save_home(old).err().map(|e| Toast::new(format!("Couldn't save the default view: {e}")));
     }
 
     fn save_home(&mut self, v: View) -> std::io::Result<()> {
         crate::store::write_view(&self.view_store, v)?;
         self.home = v;
         Ok(())
-    }
-
-    /// Draws the message, and takes the pin back when Undo is clicked.
-    pub(crate) fn view_toast(&mut self, ctx: &egui::Context) {
-        let now = ctx.input(|i| i.time);
-        let Some(toast) = &mut self.toast else { return };
-        let until = *toast.until.get_or_insert(now + TOAST_SECS);
-        if now >= until {
-            self.toast = None;
-            return;
-        }
-        ctx.request_repaint_after(std::time::Duration::from_secs_f64(until - now));
-        let (text, undo) = (toast.text.clone(), toast.undo);
-        let mut clicked = false;
-        egui::Area::new(egui::Id::unique("toast"))
-            .order(egui::Order::Foreground)
-            .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -space::XL))
-            .show(ctx, |ui| {
-                egui::Frame::NONE
-                    .fill(color::HEADER)
-                    .stroke(egui::Stroke::new(1.0, color::CHROME_LINE))
-                    .corner_radius(theme::radius::CONTROL)
-                    .inner_margin(egui::Margin::symmetric(space::L as i8, space::S as i8))
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new(text).color(color::CHROME_TEXT));
-                            if undo.is_some() {
-                                clicked = widgets::ghost_button(ui, "Undo").clicked();
-                            }
-                        });
-                    });
-            });
-        if clicked && let Some(old) = undo {
-            self.toast = self.save_home(old).err().map(|e| Toast {
-                text: format!("Couldn't save the default view: {e}"),
-                undo: None,
-                until: None,
-            });
-        }
     }
 }
 
@@ -104,8 +59,8 @@ mod tests {
         assert!(!app.view_store.exists());
         app.pin_view(View::Reel);
         assert_eq!((app.home, crate::store::read_view(&app.view_store)), (View::Reel, View::Reel));
-        assert_eq!(app.toast.as_ref().unwrap().undo, Some(View::Grid));
-        app.save_home(View::Grid).unwrap();
+        assert_eq!(app.toast.as_ref().unwrap().undo, Some(Undo::Home(View::Grid)));
+        app.unpin_view(View::Grid);
         assert_eq!(crate::store::read_view(&app.view_store), View::Grid);
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -6,8 +6,9 @@ use std::collections::HashMap;
 use eframe::egui::{self, Key, Pos2, Rect, RichText, Sense, Stroke};
 
 use crate::app::{Family, FontApp};
+use crate::keep::{Backdrop, Kept};
 use crate::reel_motion::Motion;
-use crate::theme::{self, color, space};
+use crate::theme::{self, Palette, color, space};
 
 pub const SIZE_MIN: f32 = 40.0;
 pub const SIZE_MAX: f32 = 200.0;
@@ -18,7 +19,7 @@ pub(crate) const TICK: f32 = 24.0;
 /// Side bar with the names, the same bar without them, and the bar along the bottom.
 const RULER_W: f32 = 148.0;
 const RULER_NARROW: f32 = 34.0;
-const BAR_H: f32 = 58.0;
+pub(crate) const BAR_H: f32 = 58.0;
 /// Below this width the names and the guide labels give their room to the sentence.
 const WIDE: f32 = 720.0;
 /// Pointer travel that turns a press into a drag.
@@ -113,7 +114,18 @@ pub struct Reel {
     pub(crate) measured: String,
     /// Size the sentence in the middle was last drawn at.
     pub(crate) middle: f32,
+    /// Where the sentences stood last frame.
+    pub(crate) rows: Rect,
     grab: Option<Grab>,
+    /// Fonts put aside to compare, in the order they were kept.
+    pub(crate) kept: Vec<Kept>,
+    /// The kept fonts show under each other instead of the reel.
+    pub(crate) comparing: bool,
+    /// When a font was kept and where its sentence stood: its name flies from there to the row.
+    pub(crate) flight: Option<(f64, Rect)>,
+    pub(crate) backdrop: Backdrop,
+    /// The colours shown now, on their way to the backdrop's.
+    pub(crate) stage: Option<Palette>,
 }
 
 impl Reel {
@@ -128,7 +140,13 @@ impl Reel {
             widths: HashMap::new(),
             measured: String::new(),
             middle: SIZE_DEFAULT,
+            rows: Rect::ZERO,
             grab: None,
+            kept: Vec::new(),
+            comparing: false,
+            flight: None,
+            backdrop: Backdrop::Card,
+            stage: None,
         }
     }
 
@@ -140,6 +158,13 @@ impl Reel {
             self.touched = true;
         }
         self.motion.place(self.index);
+    }
+
+    /// Turns to the font at `index` in the list.
+    pub(crate) fn spin(&mut self, index: usize, len: usize) {
+        self.grab = None;
+        self.touched = true;
+        self.motion.spin_to(index as i64, len);
     }
 
     /// Follows the list as it changes: the same family stays in the middle; when it is gone, the
@@ -190,23 +215,51 @@ impl FontApp {
             if need != 0 {
                 self.filter_notice(ui, need);
             }
-            if visible.is_empty() {
-                ui.centered_and_justified(|ui| {
-                    let text = self.empty_text();
-                    ui.label(RichText::new(text).size(theme::size::BODY).color(color::ink_muted()));
-                });
-                return;
+            self.forget_missing();
+            if !visible.is_empty() {
+                self.bulk_bar(ui, &visible);
+                ui.add_space(space::XS);
             }
-            self.bulk_bar(ui, &visible);
-            ui.add_space(space::XS);
-            let (card, _) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
-            self.reel_card(ui, card, &visible);
+            let room = ui.available_size();
+            let (all, _) = ui.allocate_exact_size(room, Sense::hover());
+            let row = Rect::from_min_max(egui::pos2(all.left(), all.bottom() - crate::keep::ROW_H), all.max);
+            let card = Rect::from_min_max(all.min, egui::pos2(all.right(), row.top() - space::M));
+            let stage = self.stage_colors(ui.ctx());
+            if self.reel.comparing {
+                self.compare_card(ui, card, stage);
+            } else if visible.is_empty() {
+                let text = self.empty_text();
+                let label = egui::Label::new(RichText::new(text).size(theme::size::BODY).color(color::ink_muted()));
+                ui.put(card, label);
+            } else {
+                self.reel_card(ui, card, stage, &visible);
+            }
+            // A click on a kept font can change the list, so the row goes last.
+            if !visible.is_empty() || !self.reel.kept.is_empty() {
+                self.kept_row(ui, row, &visible);
+            }
         });
     }
 
-    fn reel_card(&mut self, ui: &mut egui::Ui, card: Rect, visible: &[usize]) {
-        let hairline = Stroke::new(1.0, color::canvas_line());
-        ui.painter().rect(card, theme::radius::CARD, color::card(), hairline, egui::StrokeKind::Inside);
+    /// The colours of the reel this frame: it fades from one backdrop to the next.
+    fn stage_colors(&mut self, ctx: &egui::Context) -> Palette {
+        let to = self.reel.backdrop.palette();
+        let from = self.reel.stage.unwrap_or(to);
+        let left = if from == to || crate::platform::less_motion() { 0.0 } else { (-14.0 * ctx.input(|i| i.stable_dt)).exp() };
+        let mut now = from.toward(&to, 1.0 - left);
+        // Rounding would stop the last few steps short.
+        if left == 0.0 || now == from {
+            now = to;
+        } else {
+            ctx.request_repaint();
+        }
+        self.reel.stage = Some(now);
+        now
+    }
+
+    fn reel_card(&mut self, ui: &mut egui::Ui, card: Rect, stage_colors: Palette, visible: &[usize]) {
+        let hairline = Stroke::new(1.0, stage_colors.canvas_line);
+        ui.painter().rect(card, theme::radius::CARD, stage_colors.card, hairline, egui::StrokeKind::Inside);
         let wide = card.width() >= WIDE;
         let ruler_w = if wide { RULER_W } else { RULER_NARROW };
         let bar = Rect::from_min_max(egui::pos2(card.left(), card.bottom() - BAR_H), card.max);
@@ -231,12 +284,15 @@ impl FontApp {
             ui.ctx().request_repaint();
         }
 
-        self.reel_sentences(ui, rows, wide, visible);
-        self.reel_names(ui, ruler, wide, resp.hovered(), visible);
-        if resp.has_focus() {
-            ui.painter().rect_stroke(card, theme::radius::CARD, Stroke::new(2.0, color::accent()), egui::StrokeKind::Inside);
-        }
-        self.reel_bar(ui, bar, visible[self.reel.index]);
+        self.reel.rows = rows;
+        color::on(stage_colors, || {
+            self.reel_sentences(ui, rows, wide, visible);
+            self.reel_names(ui, ruler, wide, resp.hovered(), visible);
+            if resp.has_focus() {
+                ui.painter().rect_stroke(card, theme::radius::CARD, Stroke::new(2.0, color::accent()), egui::StrokeKind::Inside);
+            }
+            self.reel_bar(ui, bar, wide, visible[self.reel.index]);
+        });
 
         let fam = &self.families[visible[self.reel.index]];
         let (name, count, at) = (fam.name.clone(), visible.len(), self.reel.index + 1);
@@ -417,6 +473,8 @@ impl FontApp {
                 Key::ArrowRight => self.reel_weight(visible[self.reel.index], 1),
                 Key::ArrowLeft => self.reel_weight(visible[self.reel.index], -1),
                 Key::Enter => open = true,
+                Key::Space => self.keep(visible[self.reel.index], ctx.input(|i| i.time)),
+                Key::C if self.reel.kept.len() > 1 => self.compare(true),
                 Key::Escape => self.selected = None,
                 _ => continue,
             }
@@ -435,11 +493,11 @@ impl FontApp {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::scan::Face;
 
-    fn face(style: &str, weight: u16, italic: bool, wght: Option<(u16, u16)>) -> Face {
+    pub(crate) fn face(style: &str, weight: u16, italic: bool, wght: Option<(u16, u16)>) -> Face {
         Face {
             path: format!("{style}.ttf").into(),
             index: 0,
@@ -505,26 +563,42 @@ mod tests {
         assert_eq!((r.current.as_deref(), r.motion.pos), (Some("C"), 2.0));
     }
 
-    /// Runs frames of the real view with these events in the first one, until it stands still.
-    fn run(app: &mut FontApp, ctx: &egui::Context, clock: &mut f64, events: Vec<egui::Event>) {
-        let mut events = Some(events);
-        for _ in 0..400 {
-            *clock += 1.0 / 60.0;
-            let input = egui::RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1000.0, 700.0))),
-                time: Some(*clock),
-                events: events.take().unwrap_or_default(),
-                ..Default::default()
-            };
-            ctx.run_ui(input, |ui| app.reel(ui)).textures_delta.clear();
-            if app.reel.motion.at_rest() || app.reel.grab.is_some() {
-                return;
-            }
-        }
-        panic!("the reel never stopped");
+    /// The real view in a window that is not there.
+    pub(crate) struct Bench {
+        pub app: FontApp,
+        pub ctx: egui::Context,
+        pub clock: f64,
+        pub size: egui::Vec2,
     }
 
-    fn key(key: Key) -> egui::Event {
+    impl Bench {
+        pub fn new(faces: Vec<Face>) -> Self {
+            let ctx = egui::Context::default();
+            theme::apply(&ctx);
+            Self { app: FontApp::for_test(1, faces), ctx, clock: 0.0, size: egui::vec2(1000.0, 700.0) }
+        }
+
+        pub fn frame(&mut self, events: Vec<egui::Event>) {
+            self.clock += 1.0 / 60.0;
+            let screen_rect = Some(Rect::from_min_size(Pos2::ZERO, self.size));
+            let input = egui::RawInput { screen_rect, time: Some(self.clock), events, ..Default::default() };
+            self.ctx.run_ui(input, |ui| self.app.reel(ui)).textures_delta.clear();
+        }
+
+        /// Frames with these events in the first one, until the reel stands still.
+        pub fn run(&mut self, events: Vec<egui::Event>) {
+            self.frame(events);
+            for _ in 0..400 {
+                if self.app.reel.motion.at_rest() || self.app.reel.grab.is_some() {
+                    return;
+                }
+                self.frame(vec![]);
+            }
+            panic!("the reel never stopped");
+        }
+    }
+
+    pub(crate) fn key(key: Key) -> egui::Event {
         egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }
     }
 
@@ -548,58 +622,47 @@ mod tests {
             .iter()
             .flat_map(|n| [("Regular", 400), ("Bold", 700)].map(|(s, w)| Face { family: (*n).into(), ..face(s, w, false, None) }))
             .collect();
-        let mut app = FontApp::for_test(1, faces);
-        let ctx = egui::Context::default();
-        theme::apply(&ctx);
-        let mut t = 0.0;
+        let mut b = Bench::new(faces);
         let now = |app: &FontApp| app.reel.current.clone().unwrap();
-        run(&mut app, &ctx, &mut t, vec![]);
-        assert_eq!(now(&app), "A");
-        run(&mut app, &ctx, &mut t, vec![key(Key::ArrowDown), key(Key::ArrowDown)]);
-        assert_eq!(now(&app), "C");
-        run(&mut app, &ctx, &mut t, vec![key(Key::ArrowRight)]);
-        assert_eq!(app.reel.weights.get("C"), Some(&1));
+        b.run(vec![]);
+        assert_eq!(now(&b.app), "A");
+        b.run(vec![key(Key::ArrowDown), key(Key::ArrowDown)]);
+        assert_eq!(now(&b.app), "C");
+        b.run(vec![key(Key::ArrowRight)]);
+        assert_eq!(b.app.reel.weights.get("C"), Some(&1));
 
         let middle = egui::pos2(400.0, 340.0);
-        run(&mut app, &ctx, &mut t, vec![egui::Event::PointerMoved(middle)]);
-        run(&mut app, &ctx, &mut t, vec![wheel(-1.0)]);
-        assert_eq!(now(&app), "D", "scrolling down goes down the list");
-        assert_eq!(app.selected, None);
+        b.run(vec![egui::Event::PointerMoved(middle)]);
+        b.run(vec![wheel(-1.0)]);
+        assert_eq!(now(&b.app), "D", "scrolling down goes down the list");
+        assert_eq!(b.app.selected, None);
 
-        run(&mut app, &ctx, &mut t, vec![button(middle, true)]);
-        run(&mut app, &ctx, &mut t, vec![button(middle, false)]);
-        assert_eq!(app.selected.as_deref(), Some("D"), "a click on the sentence opens its details");
-        run(&mut app, &ctx, &mut t, vec![key(Key::ArrowUp)]);
-        run(&mut app, &ctx, &mut t, vec![]);
-        assert_eq!(app.selected.as_deref(), Some("C"), "the details follow the reel");
-        assert_eq!(app.selected_face, 1, "in the weight chosen for C");
-        run(&mut app, &ctx, &mut t, vec![key(Key::Escape)]);
-        assert_eq!(app.selected, None);
-        run(&mut app, &ctx, &mut t, vec![button(middle, true), button(middle, false)]);
-        assert_eq!(app.selected.as_deref(), Some("C"), "a tap within one frame counts");
+        b.run(vec![button(middle, true)]);
+        b.run(vec![button(middle, false)]);
+        assert_eq!(b.app.selected.as_deref(), Some("D"), "a click on the sentence opens its details");
+        b.run(vec![key(Key::ArrowUp)]);
+        b.run(vec![]);
+        assert_eq!(b.app.selected.as_deref(), Some("C"), "the details follow the reel");
+        assert_eq!(b.app.selected_face, 1, "in the weight chosen for C");
+        b.run(vec![key(Key::Escape)]);
+        assert_eq!(b.app.selected, None);
+        b.run(vec![button(middle, true), button(middle, false)]);
+        assert_eq!(b.app.selected.as_deref(), Some("C"), "a tap within one frame counts");
     }
 
     #[test]
     fn dragging_turns_the_reel_without_opening_anything() {
         let faces = (0..30).map(|i| Face { family: format!("F{i:02}"), ..face("Regular", 400, false, None) }).collect();
-        let mut app = FontApp::for_test(1, faces);
-        let ctx = egui::Context::default();
-        theme::apply(&ctx);
-        let mut t = 0.0;
-        run(&mut app, &ctx, &mut t, vec![egui::Event::PointerMoved(egui::pos2(400.0, 340.0))]);
-        let mut frame = |app: &mut FontApp, events| {
-            t += 1.0 / 60.0;
-            let screen_rect = Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1000.0, 700.0)));
-            ctx.run_ui(egui::RawInput { screen_rect, time: Some(t), events, ..Default::default() }, |ui| app.reel(ui)).textures_delta.clear();
-        };
-        frame(&mut app, vec![button(egui::pos2(400.0, 340.0), true)]);
+        let mut b = Bench::new(faces);
+        b.run(vec![egui::Event::PointerMoved(egui::pos2(400.0, 340.0))]);
+        b.frame(vec![button(egui::pos2(400.0, 340.0), true)]);
         for i in 1..=10 {
-            frame(&mut app, vec![egui::Event::PointerMoved(egui::pos2(400.0, 340.0 - 30.0 * i as f32))]);
+            b.frame(vec![egui::Event::PointerMoved(egui::pos2(400.0, 340.0 - 30.0 * i as f32))]);
         }
-        frame(&mut app, vec![button(egui::pos2(400.0, 40.0), false)]);
-        run(&mut app, &ctx, &mut t, vec![]);
-        assert!(app.reel.index >= 2, "300 points up is past two fonts, got {}", app.reel.index);
-        assert_eq!(app.selected, None);
+        b.frame(vec![button(egui::pos2(400.0, 40.0), false)]);
+        b.run(vec![]);
+        assert!(b.app.reel.index >= 2, "300 points up is past two fonts, got {}", b.app.reel.index);
+        assert_eq!(b.app.selected, None);
     }
 
     #[test]

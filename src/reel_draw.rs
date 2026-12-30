@@ -17,7 +17,7 @@ const AHEAD: i64 = 3;
 /// Room kept beside the sentence for the guide labels.
 const GUIDE_ROOM: f32 = 150.0;
 /// Size the sentence is measured at before its real size is known.
-const MEASURE: f32 = 32.0;
+pub(crate) const MEASURE: f32 = 32.0;
 
 /// How a sentence `d` fonts from the middle looks: offset down, scale and opacity. `rest` is the
 /// scale its neighbours stand at.
@@ -38,7 +38,7 @@ struct Sentence {
     has_all: bool,
 }
 
-fn lay_out(ctx: &egui::Context, text: &str, font: &FontFamily, wght: Option<u16>, size: f32) -> Arc<Galley> {
+pub(crate) fn lay_out(ctx: &egui::Context, text: &str, font: &FontFamily, wght: Option<u16>, size: f32) -> Arc<Galley> {
     let mut format = egui::TextFormat::simple(FontId::new(size, font.clone()), Color32::PLACEHOLDER);
     if let Some(w) = wght {
         format.coords.push(b"wght", w as f32);
@@ -178,8 +178,8 @@ impl FontApp {
         }
     }
 
-    /// Under the reel: the name, its weights, Details and the switch.
-    pub(crate) fn reel_bar(&mut self, ui: &mut egui::Ui, bar: Rect, i: usize) {
+    /// Under the reel: the name, its weights, Details, Keep and the switch.
+    pub(crate) fn reel_bar(&mut self, ui: &mut egui::Ui, bar: Rect, wide: bool, i: usize) {
         ui.painter().hline(bar.x_range(), bar.top(), Stroke::new(1.0, color::canvas_line()));
         let fam = &self.families[i];
         let (name, lock) = (fam.name.clone(), Self::lock(fam));
@@ -193,9 +193,15 @@ impl FontApp {
         if Self::quick_switch(ui, id.with("switch"), switch_at, on, lock) {
             self.toggle(&name);
         }
-        let button = Rect::from_min_max(egui::pos2(bar.right() - 160.0, bar.top()), egui::pos2(bar.right() - 72.0, bar.bottom()));
+        let button = Rect::from_min_max(egui::pos2(bar.right() - if wide { 232.0 } else { 146.0 }, bar.top()), egui::pos2(bar.right() - 72.0, bar.bottom()));
         let mut right = ui.new_child(egui::UiBuilder::new().max_rect(button).layout(egui::Layout::right_to_left(egui::Align::Center)));
-        if widgets::paper_button(&mut right, "Details").clicked() {
+        let kept = self.reel.kept.iter().any(|k| k.family == name);
+        let hint = if kept { "Take it out of the comparison (Space)" } else { "Put it aside to compare (Space)" };
+        if widgets::paper_toggle(&mut right, if kept { "Kept" } else { "Keep" }, kept).on_hover_text(hint).clicked() {
+            self.keep(i, ui.input(|i| i.time));
+        }
+        // In a narrow window a click on the sentence still opens them.
+        if wide && widgets::paper_button(&mut right, "Details").clicked() {
             self.open_reel_details(i);
         }
 
@@ -243,7 +249,7 @@ fn fit(asked: f32, height: f32, room: f32, width_at_measure: f32) -> f32 {
 }
 
 /// One line of the interface font, cut with an ellipsis at `width`.
-fn one_line(ctx: &egui::Context, text: &str, size: f32, width: f32) -> Arc<Galley> {
+pub(crate) fn one_line(ctx: &egui::Context, text: &str, size: f32, width: f32) -> Arc<Galley> {
     let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), FontId::proportional(size), Color32::PLACEHOLDER);
     job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(0.0));
     ctx.fonts_mut(|f| f.layout_job(job))

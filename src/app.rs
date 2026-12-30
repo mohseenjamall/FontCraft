@@ -137,7 +137,7 @@ pub struct FontApp {
     pub(crate) home: grid::View,
     pub(crate) view_store: PathBuf,
     /// What pinning a view did, shown for a few seconds with an Undo.
-    pub(crate) toast: Option<crate::default_view::Toast>,
+    pub(crate) toast: Option<crate::toast::Toast>,
     pub(crate) reel: crate::reel::Reel,
     pub(crate) selected: Option<String>,
     pub(crate) selected_face: usize,
@@ -396,6 +396,7 @@ impl FontApp {
     /// Shows the families as a list, as a grid of cards or on the reel.
     pub fn set_view(&mut self, v: grid::View) {
         if v == grid::View::Reel && self.view != v {
+            self.reel.comparing = false;
             self.reel.open_at(self.selected.as_deref());
         }
         self.view = v;
@@ -711,7 +712,7 @@ impl eframe::App for FontApp {
         self.fontbase_dialog(&ctx);
         self.whats_new_banner(ui);
         self.list(ui);
-        self.view_toast(&ctx);
+        self.show_toast(&ctx);
     }
 }
 
