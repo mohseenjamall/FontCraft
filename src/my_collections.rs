@@ -6,9 +6,8 @@ use std::path::{Path, PathBuf};
 use eframe::egui::{self, RichText};
 
 use crate::app::FontApp;
-use crate::sidebar::{Icon, header_with_add, sidebar_row};
 use crate::platform;
-use crate::theme::{self, color};
+use crate::theme::{self, color, space};
 use crate::widgets;
 
 /// A named group of font families (stored lowercased).
@@ -108,10 +107,10 @@ impl Mine {
     pub fn create(&mut self, name: &str) -> Result<usize, String> {
         let name = sanitize_name(name);
         if name.is_empty() {
-            return Err("A collection name can't be empty".into());
+            return Err("Type a name for the collection".into());
         }
-        if position(&self.groups, &name).is_some() {
-            return Err("A collection with this name already exists".into());
+        if let Some(i) = position(&self.groups, &name) {
+            return Err(taken(&self.groups[i].name));
         }
         let idx = self.groups.len();
         self.groups.push(Group {
@@ -128,20 +127,18 @@ impl Mine {
         }
         let name = sanitize_name(name);
         if name.is_empty() {
-            return Err("A collection name can't be empty".into());
+            return Err("Type a name for the collection".into());
         }
-        if position(&self.groups, &name).is_some_and(|j| j != i) {
-            return Err("A collection with this name already exists".into());
+        if let Some(j) = position(&self.groups, &name).filter(|&j| j != i) {
+            return Err(taken(&self.groups[j].name));
         }
         self.groups[i].name = name;
         Ok(())
     }
 
     /// Deletes the collection at index `i`.
-    pub fn delete(&mut self, i: usize) {
-        if i < self.groups.len() {
-            self.groups.remove(i);
-        }
+    pub fn delete(&mut self, i: usize) -> Option<Group> {
+        (i < self.groups.len()).then(|| self.groups.remove(i))
     }
 
     /// Toggles `family` (lowercased) in the collection at index `i`.
@@ -193,6 +190,10 @@ fn position(groups: &[Group], name: &str) -> Option<usize> {
     groups.iter().position(|g| g.name.to_lowercase() == name)
 }
 
+fn taken(name: &str) -> String {
+    format!("You already have a collection called {name}")
+}
+
 /// Strips control characters and trims whitespace.
 fn sanitize_name(name: &str) -> String {
     name.chars()
@@ -209,8 +210,6 @@ pub(crate) const MENU_WIDTH: f32 = 220.0;
 pub struct MyCollectionsUi {
     /// The one open name field, if any.
     naming: Option<Naming>,
-    /// The collection waiting for "Delete?" to be confirmed.
-    deleting: Option<usize>,
 }
 
 #[derive(Default)]
@@ -225,58 +224,60 @@ struct Naming {
 }
 
 impl FontApp {
-    /// The "My collections" section of the sidebar.
-    pub(crate) fn my_collections_sidebar(&mut self, ui: &mut egui::Ui) {
-        if header_with_add(ui, "My collections", "New collection") {
-            self.my_ui.naming = Some(Naming::default());
-        }
-        for i in 0..self.mine.groups.len() {
-            if self.my_ui.deleting == Some(i) {
-                self.confirm_delete(ui, i);
-                continue;
-            }
-            let name = self.mine.groups[i].name.clone();
-            let count = self.my_counts.get(i).copied().unwrap_or(0);
-            let selected = self.my == Some(i);
-            let row = sidebar_row(ui, Icon::Star, &name, count, selected, false).0;
-            if row.clicked() {
-                self.set_my(if selected { None } else { Some(i) });
-            }
-            // F2 and Delete do what the right-click menu does, for keyboard users.
-            let key = |k| row.has_focus() && ui.input(|input| input.key_pressed(k));
-            let (mut rename, mut delete) = (key(egui::Key::F2), key(egui::Key::Delete));
-            widgets::menu(egui::Popup::context_menu(&row), |ui| {
-                ui.set_width(MENU_WIDTH / 1.5);
-                ui.spacing_mut().item_spacing.y = 2.0;
-                // A custom row does not close its menu by itself.
-                if widgets::menu_row(ui, "Rename", None, color::ink()).clicked() {
-                    rename = true;
-                    ui.close();
-                }
-                if widgets::menu_row(ui, "Delete", None, color::danger()).clicked() {
-                    delete = true;
-                    ui.close();
-                }
+    /// Asks for the name of a new collection, holding `add` if given.
+    pub(crate) fn name_new(&mut self, add: Option<String>) {
+        self.my_ui.naming = Some(Naming { add, ..Naming::default() });
+    }
+
+    /// Asks for a new name for collection `i`.
+    pub(crate) fn name_again(&mut self, i: usize) {
+        let text = self.mine.groups[i].name.clone();
+        self.my_ui.naming = Some(Naming { rename: Some(i), text, ..Naming::default() });
+    }
+
+    pub(crate) fn naming(&self) -> bool {
+        self.my_ui.naming.is_some()
+    }
+
+    pub(crate) fn naming_new(&self) -> bool {
+        self.my_ui.naming.as_ref().is_some_and(|n| n.rename.is_none())
+    }
+
+    pub(crate) fn renaming(&self, i: usize) -> bool {
+        self.my_ui.naming.as_ref().is_some_and(|n| n.rename == Some(i))
+    }
+
+    pub(crate) fn stop_naming(&mut self) {
+        self.my_ui.naming = None;
+    }
+
+    /// The name field beside the strip, where it does not fit in.
+    pub(crate) fn name_beside(&mut self, ctx: &egui::Context, at: egui::Pos2) {
+        let frame = egui::Frame::NONE
+            .fill(color::SIDEBAR)
+            .stroke(egui::Stroke::new(1.0, color::POPUP_LINE))
+            .corner_radius(theme::radius::CARD)
+            .inner_margin(10.0);
+        egui::Area::new(egui::Id::unique("collection name")).order(egui::Order::Foreground).fixed_pos(at).show(ctx, |ui| {
+            frame.show(ui, |ui| {
+                ui.set_width(200.0);
+                widgets::in_chrome(ui, |ui| self.name_field(ui));
             });
-            if rename {
-                self.my_ui.naming = Some(Naming { rename: Some(i), text: name, ..Naming::default() });
-            }
-            if delete {
-                self.my_ui.deleting = Some(i);
-            }
-        }
-        if self.my_ui.naming.is_some() {
-            self.name_field(ui);
-        }
+        });
     }
 
     /// Enter saves, Escape or Cancel closes; an error shows under the field.
-    fn name_field(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn name_field(&mut self, ui: &mut egui::Ui) {
         let Some(mut naming) = self.my_ui.naming.take() else { return };
+        ui.add_space(space::XS);
+        let id = egui::Id::unique("collection name field");
         let field = ui.add(
             egui::TextEdit::singleline(&mut naming.text)
+                .id(id)
                 .hint_text("Collection name")
                 .desired_width(f32::INFINITY)
+                .min_size(egui::vec2(0.0, 32.0))
+                .align(egui::Align2::LEFT_CENTER)
                 .background_color(color::CHROME_RAISED),
         );
         if !naming.focused {
@@ -285,14 +286,22 @@ impl FontApp {
             naming.focused = true;
         }
         if let Some(error) = &naming.error {
-            ui.label(RichText::new(error).size(theme::size::SECONDARY).color(color::CHROME_DANGER));
+            ui.add_space(space::XS);
+            ui.add(egui::Label::new(RichText::new(error).size(theme::size::SECONDARY).color(color::CHROME_DANGER)).wrap());
         }
-        let cancel = widgets::ghost_button(ui, "Cancel").clicked();
-        let key = |k| ui.input(|input| input.key_pressed(k));
-        if cancel || (field.lost_focus() && key(egui::Key::Escape)) {
+        ui.add_space(6.0);
+        let (mut save, mut cancel) = (false, false);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            save = widgets::primary_button(ui, if naming.rename.is_some() { "Rename" } else { "Create" }).clicked();
+            cancel = widgets::ghost_button(ui, "Cancel").clicked();
+        });
+        ui.add_space(6.0);
+        let key = |k| field.lost_focus() && ui.input(|input| input.key_pressed(k));
+        if cancel || key(egui::Key::Escape) {
             return;
         }
-        if field.lost_focus() && key(egui::Key::Enter) {
+        if save || key(egui::Key::Enter) {
             match self.name_collection(naming.rename, &naming.text, naming.add.as_deref()) {
                 Ok(()) => return,
                 Err(error) => {
@@ -312,7 +321,10 @@ impl FontApp {
                 let i = self.mine.create(name)?;
                 match add {
                     // Stay where the person is: they were adding a font, not browsing.
-                    Some(family) => self.mine.toggle_member(i, family),
+                    Some(family) => {
+                        self.mine.toggle_member(i, family);
+                        self.toast = Some(crate::toast::Toast::new(format!("{family} added to {}", self.mine.groups[i].name)));
+                    }
                     None => self.set_my(Some(i)),
                 }
             }
@@ -321,24 +333,29 @@ impl FontApp {
         Ok(())
     }
 
-    fn confirm_delete(&mut self, ui: &mut egui::Ui, i: usize) {
-        let text = format!("Delete {}? Your fonts stay.", self.mine.groups[i].name);
-        ui.add(egui::Label::new(RichText::new(text).color(color::CHROME_TEXT)).wrap());
-        ui.horizontal(|ui| {
-            if widgets::danger_button(ui, "Delete").clicked() {
-                self.delete_collection(i);
-            }
-            if widgets::ghost_button(ui, "Cancel").clicked() {
-                self.my_ui.deleting = None;
-            }
-        });
-    }
-
-    fn delete_collection(&mut self, i: usize) {
-        self.mine.delete(i);
+    pub(crate) fn delete_collection(&mut self, i: usize) -> Option<Group> {
+        let gone = self.mine.delete(i)?;
         // Indexes after `i` move down by one; anything that pointed at `i` is gone.
         self.my = self.my.filter(|&m| m != i).map(|m| if m > i { m - 1 } else { m });
-        self.my_ui = MyCollectionsUi::default();
+        self.stop_naming();
+        self.collections_changed();
+        Some(gone)
+    }
+
+    /// Puts a deleted collection back where it was.
+    pub(crate) fn undo_delete(&mut self, at: usize, group: Group, shown: bool) {
+        // Its name may have been given to a new one since.
+        if position(&self.mine.groups, &group.name).is_some() {
+            self.notice = Some(taken(&group.name));
+            return;
+        }
+        let at = at.min(self.mine.groups.len());
+        self.mine.groups.insert(at, group);
+        self.my = self.my.map(|m| if m >= at { m + 1 } else { m });
+        if shown {
+            self.set_my(Some(at));
+        }
+        self.stop_naming();
         self.collections_changed();
     }
 
@@ -379,7 +396,7 @@ impl FontApp {
         }
         if widgets::menu_row(ui, "New collection…", None, color::ink()).clicked() {
             // The name is typed in the sidebar's field.
-            self.my_ui.naming = Some(Naming { add: Some(family.to_owned()), ..Naming::default() });
+            self.name_new(Some(family.to_owned()));
             ui.close();
         }
     }
@@ -641,5 +658,23 @@ mod tests {
         app.delete_collection(1);
         assert_eq!(app.my, None, "the shown one is gone");
         assert_eq!(app.mine.groups.len(), 1);
+    }
+
+    #[test]
+    fn a_deleted_collection_comes_back_in_its_place() {
+        let mut app = FontApp::for_test(0, Vec::new());
+        for name in ["A", "B", "C"] {
+            app.name_collection(None, name, Some("Inter")).unwrap();
+        }
+        app.set_my(Some(1));
+        let gone = app.delete_collection(1).unwrap();
+        app.set_my(Some(1));
+        app.undo_delete(1, gone.clone(), false);
+        let names: Vec<_> = app.mine.groups.iter().map(|g| g.name.as_str()).collect();
+        assert_eq!((names, app.my), (vec!["A", "B", "C"], Some(2)), "C is still the one on screen");
+        assert!(app.mine.contains(1, "Inter"), "with its fonts");
+        app.undo_delete(1, gone, true);
+        assert_eq!(app.mine.groups.len(), 3, "a name is never there twice");
+        assert_eq!(app.notice.as_deref(), Some("You already have a collection called B"));
     }
 }

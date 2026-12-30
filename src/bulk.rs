@@ -6,12 +6,23 @@ use eframe::egui::{self, RichText};
 
 use crate::activate;
 use crate::app::{FontApp, all_active};
+use crate::groups::Group;
 use crate::theme::{color, space};
 use crate::toast::{Toast, Undo};
 use crate::widgets;
 
 /// More families than this ask first.
 const CONFIRM: usize = 50;
+
+/// A run over many families.
+#[derive(Clone)]
+pub struct Pending {
+    pub on: bool,
+    /// The families, as indexes.
+    pub shown: Vec<usize>,
+    /// The sidebar group it was asked for; `None` for the fonts on screen.
+    pub group: Option<Group>,
+}
 
 /// "1 font", "12 fonts".
 pub fn fonts(n: usize) -> String {
@@ -56,20 +67,26 @@ impl FontApp {
         counts
     }
 
-    /// Turns everything in `shown` on or off, asking first when it is a lot.
-    pub(crate) fn bulk(&mut self, shown: &[usize], on: bool) {
-        let [to_on, to_off, _] = self.bulk_counts(shown);
-        if (if on { to_on } else { to_off }) > CONFIRM {
-            self.pending_bulk = Some((on, shown.to_vec()));
+    /// Does it, asking first when it is a lot.
+    pub(crate) fn bulk(&mut self, run: Pending) {
+        let [to_on, to_off, _] = self.bulk_counts(&run.shown);
+        if (if run.on { to_on } else { to_off }) > CONFIRM {
+            self.pending_bulk = Some(run);
         } else {
             let store = self.store.clone();
-            self.bulk_in(shown, on, &activate::key(), &store);
+            self.bulk_in(&run.shown, run.on, &activate::key(), &store);
         }
     }
 
-    /// Forgets a pending bulk run when the families shown are no longer the ones it was asked for.
+    /// Forgets a pending bulk run when its families are no longer the ones it was asked for:
+    /// those `shown`, or those of its group.
     pub(crate) fn drop_stale_bulk(&mut self, shown: &[usize]) {
-        if self.pending_bulk.as_ref().is_some_and(|(_, s)| s != shown) {
+        let Some(run) = &self.pending_bulk else { return };
+        let same = match run.group {
+            Some(group) => self.members(group) == run.shown,
+            None => shown == run.shown,
+        };
+        if !same {
             self.pending_bulk = None;
         }
     }
@@ -111,13 +128,17 @@ impl FontApp {
 
     /// The question before a big run.
     pub(crate) fn bulk_dialog(&mut self, ctx: &egui::Context) {
-        let Some((on, shown)) = self.pending_bulk.clone() else { return };
+        let Some(Pending { on, shown, group }) = self.pending_bulk.clone() else { return };
         let [to_on, to_off, _] = self.bulk_counts(&shown);
         let n = if on { to_on } else { to_off };
         let word = on_or_off(on);
         let (mut yes, mut no) = (false, false);
-        let place = if self.my.is_some() || self.source.is_some() { format!(" in {}", self.group_name()) } else { String::new() };
-        let text = format!("All the fonts shown{place} will be {word} in every app. You can undo this right after.");
+        let what = match group {
+            Some(group) => format!("All the fonts in {}", self.group_label(group)),
+            None if self.my.is_some() || self.source.is_some() => format!("All the fonts shown in {}", self.group_name()),
+            None => "All the fonts shown".to_owned(),
+        };
+        let text = format!("{what} will be {word} in every app. You can undo this right after.");
         no |= widgets::dialog(ctx, "bulk", &format!("Turn {word} {}?", fonts(n)), 380.0, |ui| {
             ui.label(RichText::new(text).color(color::ink_dim()));
             ui.add_space(space::L);
@@ -169,7 +190,7 @@ mod tests {
     #[test]
     fn pending_bulk_is_dropped_when_the_shown_families_change() {
         let mut app = FontApp::for_test(3, vec![sourced("a.ttf".as_ref(), "A", 3), sourced("b.ttf".as_ref(), "B", 3)]);
-        app.pending_bulk = Some((true, vec![0, 1]));
+        app.pending_bulk = Some(Pending { on: true, shown: vec![0, 1], group: None });
         app.drop_stale_bulk(&[0, 1]);
         assert!(app.pending_bulk.is_some());
         app.drop_stale_bulk(&[0]);
@@ -181,7 +202,7 @@ mod tests {
         let faces = (0..=CONFIRM).map(|i| sourced(format!("{i}.ttf").as_ref(), &format!("F{i:03}"), 3)).collect();
         let mut app = FontApp::for_test(3, faces);
         let all: Vec<usize> = (0..app.families.len()).collect();
-        app.bulk(&all, true);
+        app.bulk(Pending { on: true, shown: all, group: None });
         assert!(app.pending_bulk.is_some() && app.toast.is_none() && app.active.is_empty());
     }
 

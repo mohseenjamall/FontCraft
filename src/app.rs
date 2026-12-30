@@ -132,8 +132,6 @@ pub struct FontApp {
     pub(crate) my: Option<usize>,
     /// Families per [`Collection::ALL`] entry, refreshed when families or the on/off state change.
     counts: [usize; 5],
-    /// Families per own collection, refreshed when families or membership changes.
-    pub(crate) my_counts: Vec<usize>,
     /// UI state for the "My collections" sidebar rows and the "Add to collection" menus.
     pub(crate) my_ui: crate::my_collections::MyCollectionsUi,
     /// Whether the families show as a list or as a grid of cards.
@@ -144,6 +142,12 @@ pub struct FontApp {
     /// What pinning a view did, shown for a few seconds with an Undo.
     pub(crate) toast: Option<crate::toast::Toast>,
     pub(crate) cards: crate::cards::Cards,
+    /// Whether the sidebar is a strip, and how it is moving.
+    pub(crate) fold: crate::fold::Fold,
+    pub(crate) logo: Option<egui::TextureHandle>,
+    /// Fonts per own collection and per source, refreshed with `counts`.
+    pub(crate) my_tally: Vec<crate::groups::Tally>,
+    pub(crate) source_tally: Vec<crate::groups::Tally>,
     /// Where the fonts and the floating bar are, beside the sidebar and the details.
     pub(crate) stage: egui::Rect,
     pub(crate) reel: crate::reel::Reel,
@@ -162,8 +166,8 @@ pub struct FontApp {
     /// Fonts extracted from dropped or picked archives, and extraction errors, delivered from
     /// background threads.
     pub(crate) archive_import: Option<crate::added::ArchiveChannel>,
-    /// A bulk run waiting for a yes (`true` = turn on) and the families it would cover.
-    pub(crate) pending_bulk: Option<(bool, Vec<usize>)>,
+    /// A bulk run waiting for a yes.
+    pub(crate) pending_bulk: Option<crate::bulk::Pending>,
     /// (to turn on, to turn off, locked) for the families last shown; dropped when on/off state changes.
     pub(crate) bulk_cache: Option<(Vec<usize>, [usize; 3])>,
     /// The notes for the version just installed, shown as a banner until "Got it".
@@ -237,13 +241,16 @@ impl FontApp {
             mine,
             my: None,
             counts: [0; 5],
-            my_counts: Vec::new(),
             my_ui: crate::my_collections::MyCollectionsUi::default(),
             view: home,
             home,
             view_store,
             toast: None,
             cards: Default::default(),
+            fold: crate::fold::Fold::load(),
+            logo: None,
+            my_tally: Vec::new(),
+            source_tally: Vec::new(),
             stage: egui::Rect::ZERO,
             reel: crate::reel::Reel::with_sound(crate::sound::file()),
             selected: None,
@@ -393,15 +400,7 @@ impl FontApp {
         }
         self.counts = counts;
 
-        // Families per own collection: only those present now, so a saved family whose files are
-        // gone is not counted. One pass over the installed names keeps this cheap.
-        let present: HashSet<String> = self.families.iter().map(|f| f.name.to_lowercase()).collect();
-        self.my_counts = self
-            .mine
-            .groups
-            .iter()
-            .map(|g| g.families.iter().filter(|f| present.contains(f.as_str())).count())
-            .collect();
+        self.tally_groups();
     }
 
     /// Scripts the typed preview text needs a font to support (list and reel; the grid draws the text but does not filter by it).
@@ -816,13 +815,16 @@ pub(crate) mod tests {
                 mine: crate::my_collections::Mine::load(PathBuf::new()),
                 my: None,
                 counts: [0; 5],
-                my_counts: Vec::new(),
                 my_ui: crate::my_collections::MyCollectionsUi::default(),
                 view: grid::View::List,
                 home: grid::View::Grid,
                 view_store: PathBuf::new(),
                 toast: None,
                 cards: Default::default(),
+                fold: crate::fold::Fold::unsaved(),
+                logo: None,
+                my_tally: Vec::new(),
+                source_tally: Vec::new(),
                 stage: egui::Rect::ZERO,
                 reel: crate::reel::Reel::new(),
                 selected: None,

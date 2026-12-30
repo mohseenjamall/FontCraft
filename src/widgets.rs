@@ -3,6 +3,7 @@ use std::ops::RangeInclusive;
 
 use eframe::egui::{self, Color32, FontId, Response, RichText, Stroke};
 
+use crate::groups::Switch;
 use crate::theme::{self, color, radius, size, space};
 
 /// Minor ruler tick: every 6 px of value.
@@ -38,12 +39,6 @@ pub fn ghost_button(ui: &mut egui::Ui, label: &str) -> Response {
         Stroke::new(1.0, color::CHROME_LINE),
         color::CHROME_TEXT,
     )
-}
-
-/// A destructive action: danger fill with the card colour for the label, which stays readable
-/// in both themes (see the contrast test in `theme`).
-pub fn danger_button(ui: &mut egui::Ui, label: &str) -> Response {
-    button(ui, label, color::danger(), color::danger(), color::danger(), Stroke::NONE, color::card())
 }
 
 /// The ghost button for the light canvas (details panel); muted text when the ui is disabled.
@@ -375,11 +370,6 @@ pub fn link(ui: &mut egui::Ui, text: &str) -> Response {
     ui.add(label).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// Small heading above a group of rows: 13 px medium, secondary colour.
-pub fn section_label(ui: &mut egui::Ui, text: &str) {
-    ui.label(RichText::new(text).font(FontId::new(size::BODY, theme::medium())).color(color::CHROME_TEXT_DIM));
-}
-
 /// The normal egui slider with its value in px, plus a ruler under the track.
 pub fn ruler_slider(ui: &mut egui::Ui, value: &mut f32, range: RangeInclusive<f32>, step: f64) -> Response {
     let response = ui.add(egui::Slider::new(value, range.clone()).step_by(step).fixed_decimals(0).suffix(" px"));
@@ -449,7 +439,36 @@ pub fn switch(ui: &mut egui::Ui, id: egui::Id, right_center: egui::Pos2, on: boo
     response
 }
 
-/// "Locked" in muted text, right-aligned at `right_center`, with the reason on hover (a font
+/// The smaller switch of a whole group, with a dot in the middle when only some of it is on.
+pub fn group_switch(ui: &mut egui::Ui, id: egui::Id, right_center: egui::Pos2, state: Switch, name: &str) -> Response {
+    let rect = egui::Rect::from_min_size(egui::pos2(right_center.x - 30.0, right_center.y - 8.0), egui::vec2(30.0, 16.0));
+    let response = ui.interact(rect.expand2(egui::vec2(6.0, 8.0)), id, egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, state == Switch::On, name));
+    let at = |x: f32| egui::pos2(rect.left() + x, rect.center().y);
+    let painter = ui.painter();
+    let line = |tint| Stroke::new(1.0, tint);
+    let fill = if response.hovered() { color::canvas_hover() } else { Color32::TRANSPARENT };
+    match state {
+        Switch::On => {
+            painter.rect_filled(rect, 8.0, if response.hovered() { color::accent_hover() } else { color::accent() });
+            painter.circle_filled(at(22.0), 5.0, color::SIDEBAR);
+        }
+        Switch::Some => {
+            painter.rect(rect, 8.0, fill, line(color::accent()), egui::StrokeKind::Inside);
+            painter.circle_filled(at(15.0), 4.0, color::accent());
+        }
+        Switch::Off => {
+            painter.rect(rect, 8.0, fill, line(color::ink_muted()), egui::StrokeKind::Inside);
+            painter.circle_filled(at(8.0), 4.0, color::ink_muted());
+        }
+    }
+    if response.has_focus() {
+        painter.rect_stroke(rect.expand(2.0), 10.0, Stroke::new(1.5, color::accent()), egui::StrokeKind::Outside);
+    }
+    response
+}
+
+/// "Needs admin" in muted text, right-aligned at `right_center`, with the reason on hover (a font
 /// the system owns has no switch).
 pub fn locked(ui: &mut egui::Ui, id: egui::Id, right_center: egui::Pos2, reason: &str) {
     let galley = ui.painter().layout_no_wrap("Needs admin".to_owned(), FontId::proportional(size::META), color::ink_muted());

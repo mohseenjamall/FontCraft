@@ -19,6 +19,10 @@ pub enum Undo {
     Home(View),
     /// Files a whole group's button turned on (or off).
     Bulk { files: Vec<PathBuf>, on: bool },
+    /// A deleted collection: where it was, and whether it was on screen.
+    Collection { at: usize, group: crate::my_collections::Group, shown: bool },
+    /// A folder taken off the list.
+    Folder { dir: PathBuf, shown: bool },
     /// A font picked from a comparison: whether that turned it on, and what was kept.
     Pick { family: String, turned_on: bool, kept: Vec<Kept> },
 }
@@ -79,6 +83,8 @@ impl FontApp {
         if clicked && let Some(undo) = self.toast.take().and_then(|t| t.undo) {
             match undo {
                 Undo::Home(old) => self.unpin_view(old),
+                Undo::Collection { at, group, shown } => self.undo_delete(at, group, shown),
+                Undo::Folder { dir, shown } => self.undo_folder(dir, shown),
                 Undo::Bulk { files, on } => self.undo_bulk(&files, on),
                 Undo::Pick { family, turned_on, kept } => self.unpick(&family, turned_on, kept),
             }

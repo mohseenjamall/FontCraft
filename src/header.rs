@@ -3,7 +3,7 @@
 use eframe::egui::{self, FontId, RichText};
 
 use crate::app::FontApp;
-use crate::bulk::fonts;
+use crate::bulk::{Pending, fonts};
 use crate::collections::Collection;
 use crate::theme::{self, color, space};
 use crate::widgets::{self, Field, FieldIcon};
@@ -94,7 +94,7 @@ impl FontApp {
                 let n = if on { to_on } else { to_off };
                 let all = if n > 1 && n == shown.len() { "all " } else { "" };
                 if widgets::paper_button(ui, &format!("Turn {} {all}{n}", if on { "on" } else { "off" })).clicked() {
-                    self.bulk(shown, on);
+                    self.bulk(Pending { on, shown: shown.to_vec(), group: None });
                 }
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -162,7 +162,7 @@ impl FontApp {
             }
         });
         if let Some(on) = run {
-            self.bulk(shown, on);
+            self.bulk(Pending { on, shown: shown.to_vec(), group: None });
         }
     }
 

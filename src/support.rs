@@ -22,6 +22,14 @@ pub fn app_icon() -> egui::IconData {
     egui::IconData { width: img.width(), height: img.height(), rgba: img.into_raw() }
 }
 
+/// The picture for the top of the sidebar, small enough to stay sharp there.
+pub fn logo(ctx: &egui::Context) -> egui::TextureHandle {
+    let side = (28.0 * ctx.pixels_per_point()).round().max(28.0) as u32;
+    let img = image::imageops::resize(&art(), side, side, image::imageops::FilterType::Lanczos3);
+    let img = egui::ColorImage::from_rgba_unmultiplied([side as usize, side as usize], img.as_raw());
+    ctx.load_texture("logo", img, egui::TextureOptions::LINEAR)
+}
+
 fn qr_image() -> egui::ColorImage {
     let img = image::load_from_memory_with_format(QR, image::ImageFormat::Png).expect("instapay-qr.png is a valid PNG");
     let img = img.to_rgba8();

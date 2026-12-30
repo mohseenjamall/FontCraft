@@ -164,7 +164,7 @@ fn name(face: &ttf_parser::Face, id: u16) -> Option<String> {
 /// Folders the system loads fonts from: (label, path).
 pub fn system_folders() -> Vec<(String, PathBuf)> {
     let system = crate::platform::system_font_dirs().into_iter().map(|p| ("System".to_string(), p));
-    let user = crate::platform::user_fonts_dir().map(|p| ("User installed".to_string(), p));
+    let user = crate::platform::user_fonts_dir().map(|p| ("Installed by you".to_string(), p));
     system.chain(user).collect()
 }
 
