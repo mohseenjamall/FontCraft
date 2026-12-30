@@ -3,6 +3,7 @@ import { Image } from 'astro:assets';
 import arabicShot from '../assets/arabic.png';
 import activationShot from '../assets/activation-off.png';
 import gridShot from '../assets/grid.png';
+import reelShot from '../assets/reel.png';
 import collectionsShot from '../assets/collections.png';
 import darkShot from '../assets/dark.png';
 ---
@@ -11,7 +12,7 @@ import darkShot from '../assets/dark.png';
   <div class="section-bar"><div class="container section-bar-inner"><span>02 / Highlights</span><span>What it does</span></div></div>
   <div class="container">
     <div class="section-head">
-      <h2 data-reveal>Eleven things it does</h2>
+      <h2 data-reveal>Twelve things it does</h2>
       <p class="lede" data-reveal>
         A short list, because FontCraft is a small app with one job: show you your fonts, quickly.
         The gaps are in the comparison below.
@@ -41,7 +42,7 @@ import darkShot from '../assets/dark.png';
         <div class="h-body">
           <h3>Your text, at your size</h3>
           <p>
-            Type your own sample and set it from 6 to 180 px. Every row updates in its own
+            Type your own sample and set it from 6 to 180 px. Every row and card updates in its own
             typeface, so you compare the letters, not the file names.
           </p>
         </div>
@@ -103,14 +104,14 @@ import darkShot from '../assets/dark.png';
           <h3>Turn it on, turn it off</h3>
           <p>
             Flip the switch on any row or card and every Windows app sees the font: Word, Photoshop,
-            Notepad. Turn on or off everything you are looking at with one button. The file is never
+            Notepad. A collection or folder has one switch for all its fonts, and you can undo it. The file is never
             deleted. FontCraft keeps its Windows settings and puts them back. System fonts stay locked.
           </p>
         </div>
         <figure class="h-media">
           <Image
             src={activationShot}
-            alt="FontCraft family panel for a font that is turned off, with a Turn on button and a waterfall preview."
+            alt="FontCraft with the details of Lobster open beside the grid. Its switch is off and the panel says Off in all your apps."
             widths={[480, 720, 960]}
             sizes="(max-width: 899px) calc(100vw - 90px), 480px"
             format="webp"
@@ -119,7 +120,7 @@ import darkShot from '../assets/dark.png';
             decoding="async"
           />
           <figcaption>
-            A font that is off. The panel offers Turn on; the file stays where it is.
+            A font that is off. The file stays where it is.
           </figcaption>
         </figure>
       </li>
@@ -127,14 +128,14 @@ import darkShot from '../assets/dark.png';
       <li class="highlight" data-reveal>
         <span class="h-number" aria-hidden="true">05</span>
         <div class="h-body">
-          <h3>The whole family, at four sizes</h3>
+          <h3>The whole family, at six sizes</h3>
           <p>
-            Click a family to see every style and a waterfall at 72, 48, 24 and 14 px.
+            Click a family to see every style, then your text at sizes from 12 to 48 px.
           </p>
         </div>
-        <ul class="h-aside scale-list" aria-label="Waterfall sizes">
-          <li><span class="scale-aa aa-72" aria-hidden="true">Aa</span><span class="meta">72 px</span></li>
+        <ul class="h-aside scale-list" aria-label="Some of the sizes">
           <li><span class="scale-aa aa-48" aria-hidden="true">Aa</span><span class="meta">48 px</span></li>
+          <li><span class="scale-aa aa-32" aria-hidden="true">Aa</span><span class="meta">32 px</span></li>
           <li><span class="scale-aa aa-24" aria-hidden="true">Aa</span><span class="meta">24 px</span></li>
           <li><span class="scale-aa aa-14" aria-hidden="true">Aa</span><span class="meta">14 px</span></li>
         </ul>
@@ -145,13 +146,13 @@ import darkShot from '../assets/dark.png';
         <div class="h-body">
           <h3>A list, or a grid of cards</h3>
           <p>
-            Switch between the list and a grid of cards with one click. Cards show the text you type. The list is still the default, and FontCraft remembers your choice.
+            Switch between the list and the grid with one click. Cards show the text you type. Move the pointer across a card to see the font’s other weights.
           </p>
         </div>
         <figure class="h-media">
           <Image
             src={gridShot}
-            alt="FontCraft grid view: square cards, each showing the typed text in its font, with a switch to turn it on or off."
+            alt="FontCraft grid view: ten cards, each showing the words Summer sale in its own font, with a switch on the fonts that are on."
             widths={[480, 720, 960]}
             sizes="(max-width: 899px) calc(100vw - 90px), 480px"
             format="webp"
@@ -160,7 +161,7 @@ import darkShot from '../assets/dark.png';
             decoding="async"
           />
           <figcaption>
-            Grid view. Each card has its own on and off switch.
+            Grid view. The blue line under a card marks the weight you are seeing.
           </figcaption>
         </figure>
       </li>
@@ -168,15 +169,41 @@ import darkShot from '../assets/dark.png';
       <li class="highlight" data-reveal>
         <span class="h-number" aria-hidden="true">07</span>
         <div class="h-body">
-          <h3>Collections that follow your text</h3>
+          <h3>Reel: one font at a time</h3>
           <p>
-            Arabic, English, Variable and fonts with more than 3 weights each get a collection, plus a Turned on list of every font that is on. Make your own collections too. Type Arabic in the preview and only fonts that can show it are listed.
+            The third view sets your text large in one font. Scroll to spin to the next. Keep up to four fonts and
+            compare them at the same size. Any of the three views can be the one FontCraft opens in.
+          </p>
+        </div>
+        <figure class="h-media">
+          <Image
+            src={reelShot}
+            alt="FontCraft Reel view: Summer sale set large in Caveat, with the fonts before and after it in grey and a ruler of font names on the right."
+            widths={[480, 720, 960, 1280]}
+            sizes="(max-width: 899px) calc(100vw - 90px), 800px"
+            format="webp"
+            quality={80}
+            loading="lazy"
+            decoding="async"
+          />
+          <figcaption>
+            Reel, with cap height, x-height and baseline marked.
+          </figcaption>
+        </figure>
+      </li>
+
+      <li class="highlight" data-reveal>
+        <span class="h-number" aria-hidden="true">08</span>
+        <div class="h-body">
+          <h3>Your own collections</h3>
+          <p>
+            Group fonts by project, and turn a whole group on when you start work. Filter any group by Arabic, English, Variable or 4+ weights. Type Arabic in the preview and only fonts that can show it are listed.
           </p>
         </div>
         <figure class="h-media">
           <Image
             src={collectionsShot}
-            alt="FontCraft sidebar with Library, Collections and Folders groups, the Arabic collection chosen, and on and off switches on each row."
+            alt="FontCraft with a collection called Client work open: five fonts, all on, and one switch for the whole collection in the sidebar."
             widths={[480, 720, 960]}
             sizes="(max-width: 899px) calc(100vw - 90px), 480px"
             format="webp"
@@ -185,12 +212,12 @@ import darkShot from '../assets/dark.png';
             decoding="async"
           />
           <figcaption>
-            The Arabic collection, with a bar to turn every font shown on or off.
+            A collection with all its fonts on.
           </figcaption>
         </figure>
       </li>
       <li class="highlight" data-reveal>
-        <span class="h-number" aria-hidden="true">08</span>
+        <span class="h-number" aria-hidden="true">09</span>
         <div class="h-body">
           <h3>Dark when your system is</h3>
           <p>
@@ -200,7 +227,7 @@ import darkShot from '../assets/dark.png';
         <figure class="h-media">
           <Image
             src={darkShot}
-            alt="FontCraft in dark mode: the font list with light sample text on a dark surface."
+            alt="FontCraft in dark mode: a grid of dark cards with light sample text."
             widths={[480, 720, 960]}
             sizes="(max-width: 899px) calc(100vw - 90px), 480px"
             format="webp"
@@ -214,7 +241,7 @@ import darkShot from '../assets/dark.png';
         </figure>
       </li>
       <li class="highlight" data-reveal>
-        <span class="h-number" aria-hidden="true">09</span>
+        <span class="h-number" aria-hidden="true">10</span>
         <div class="h-body">
           <h3>Drop the zip, skip the unzipping</h3>
           <p>
@@ -223,16 +250,16 @@ import darkShot from '../assets/dark.png';
         </div>
       </li>
       <li class="highlight" data-reveal>
-        <span class="h-number" aria-hidden="true">10</span>
+        <span class="h-number" aria-hidden="true">11</span>
         <div class="h-body">
           <h3>Every character, one click to copy</h3>
           <p>
-            The Characters tab shows what a font actually contains. Click a character to copy it.
+            The Characters tab shows what a font contains. Click a character to copy it.
           </p>
         </div>
       </li>
       <li class="highlight" data-reveal>
-        <span class="h-number" aria-hidden="true">11</span>
+        <span class="h-number" aria-hidden="true">12</span>
         <div class="h-body">
           <h3>Coming from FontBase</h3>
           <p>
@@ -343,7 +370,9 @@ import darkShot from '../assets/dark.png';
     background: var(--bg-raised);
   }
 
-  .highlight:nth-child(2) {
+  .highlight:nth-child(2),
+  .highlight:nth-child(7),
+  .highlight:last-child {
     grid-column: span 2;
   }
 
@@ -438,8 +467,8 @@ import darkShot from '../assets/dark.png';
     font-variation-settings: 'opsz' 100, 'SOFT' 30, 'WONK' 1;
   }
 
-  .aa-72 {
-    font-size: 3.4rem;
+  .aa-32 {
+    font-size: 1.9rem;
   }
 
   .aa-48 {
@@ -545,7 +574,9 @@ import darkShot from '../assets/dark.png';
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .highlight:nth-child(2) {
+    .highlight:nth-child(2),
+    .highlight:nth-child(7),
+    .highlight:last-child {
       grid-column: auto;
     }
 

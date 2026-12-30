@@ -506,7 +506,7 @@ fn emit_cluster_glyphs(
         } else {
             let OutlineGlyph {
                 allocation: mut glyph_alloc,
-                x_px,
+                mut x_px,
             } = fonts.allocate_glyph(
                 run.font_key,
                 face_metrics,
@@ -520,6 +520,14 @@ fn emit_cluster_glyphs(
             // Apply shaper y_offset — this varies per glyph instance so it
             // is not part of the cached ShapedGlyph / GlyphAllocation.
             glyph_alloc.uv_rect.offset.y += y_offset_px / ctx.pixels_per_point;
+
+            // Right to left, `reorder_row_visually` reads widths from the distance between glyph
+            // origins, so the shaper's shift belongs to the picture and not to the origin.
+            if run.bidi_level % 2 == 1 {
+                let shift_px = x_offset_px.round();
+                x_px -= shift_px as i32;
+                glyph_alloc.uv_rect.offset.x += shift_px / ctx.pixels_per_point;
+            }
 
             paragraph.cursor_x_px += advance_width_px;
 
@@ -1884,7 +1892,11 @@ fn reorder_row_visually(point_scale: PointScale, row: &mut Row) {
     let mut pen = origins[0];
     for &b in &order {
         for glyph in &mut glyphs[blocks[b].clone()] {
-            glyph.pos.x = point_scale.round_to_pixel(pen + (glyph.pos.x - origins[b]));
+            // A letter with no width of its own (the alef some fonts set over a lam) comes before its
+            // neighbor in a right-to-left run, so it starts at the block's left edge, not its right.
+            let over = levels[b] % 2 == 1 && glyph.advance_width <= 0.0 && !glyph.uv_rect.is_nothing();
+            let x = if over { pen } else { pen + (glyph.pos.x - origins[b]) };
+            glyph.pos.x = point_scale.round_to_pixel(x);
         }
         pen += widths[b];
     }

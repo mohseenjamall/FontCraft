@@ -412,25 +412,53 @@ mod tests {
         assert_eq!(p.moved(100.0, 4), Some(550.0), "and back to where it was");
     }
 
-    /// Cairo (SIL Open Font License) with only the letters of "أهلاً".
+    /// Cairo (SIL Open Font License) with only the letters of "أهلاً في".
     const CAIRO: &[u8] = include_bytes!("../assets/test/cairo-marks.ttf");
 
-    #[test]
-    fn marks_stay_on_their_letter() {
+    /// Reem Kufi (SIL Open Font License) with only the letters of "هلا".
+    const REEM: &[u8] = include_bytes!("../assets/test/reem-kufi-lam-alef.ttf");
+
+    /// Every letter drawn for `text` at 40 px, with the left and right edge of its picture.
+    fn drawn_in(font: &'static [u8], text: &str) -> Vec<(char, f32, f32)> {
         let ctx = egui::Context::default();
-        let family = FontFamily::Name("cairo".into());
+        let family = FontFamily::Name("test".into());
         let mut fonts = egui::FontDefinitions::default();
-        fonts.font_data.insert("cairo".into(), Arc::new(egui::FontData::from_static(CAIRO)));
-        fonts.families.insert(family.clone(), vec!["cairo".into()]);
+        fonts.font_data.insert("test".into(), Arc::new(egui::FontData::from_static(font)));
+        fonts.families.insert(family.clone(), vec!["test".into()]);
         ctx.set_fonts(fonts);
         let mut drawn = Vec::new();
         let mut out = ctx.run_ui(Default::default(), |ui| {
-            let galley = lay_out(ui.ctx(), "أهلاً", &family, None, 40.0);
-            drawn = galley.rows[0].glyphs.iter().filter(|g| !g.uv_rect.is_nothing()).map(|g| (g.chr, g.pos.x + g.uv_rect.offset.x)).collect();
+            let galley = lay_out(ui.ctx(), text, &family, None, 40.0);
+            drawn = galley.rows[0].glyphs.iter().filter(|g| !g.uv_rect.is_nothing()).map(|g| {
+                let left = g.pos.x + g.uv_rect.offset.x;
+                (g.chr, left, left + g.uv_rect.size.x)
+            }).collect();
         });
         out.textures_delta.clear();
+        drawn
+    }
+
+    #[test]
+    fn marks_stay_on_their_letter() {
+        let drawn = drawn_in(CAIRO, "أهلاً");
         let first = drawn.iter().find(|g| g.0 == 'أ').expect("drawn").1;
         assert!(drawn.len() > 2 && drawn.iter().all(|g| g.0 == 'أ' || g.1 < first), "{drawn:?}");
+    }
+
+    /// Cairo tucks "ف" over the "ي" after it; that shift used to eat the space before the word.
+    #[test]
+    fn arabic_words_keep_the_space_between_them() {
+        let drawn = drawn_in(CAIRO, "ي في");
+        let [yeh, feh, _] = drawn[..] else { panic!("{drawn:?}") };
+        assert!(yeh.0 == 'ي' && feh.0 == 'ف' && yeh.1 - feh.2 > 8.0, "{drawn:?}");
+    }
+
+    /// Reem Kufi's alef has no width: it is drawn over the lam, left of the "ه".
+    #[test]
+    fn an_alef_over_its_lam_stays_there() {
+        let drawn = drawn_in(REEM, "هلا");
+        let edge = |c| drawn.iter().find(|g| g.0 == c).expect("drawn");
+        assert!(edge('ا').2 <= edge('ه').1 + 2.0, "{drawn:?}");
     }
 
     #[test]
