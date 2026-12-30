@@ -117,7 +117,7 @@ impl FontApp {
         self.notice = self.set_files(files, !on, key, store).err();
     }
 
-    fn set_files(&mut self, files: &[PathBuf], on: bool, key: &str, store: &Path) -> Result<(), String> {
+    fn set_files(&mut self, files: &[PathBuf], on: bool, key: &str, store: &Path) -> Result<(), crate::notice::Notice> {
         let result = if on { activate::turn_on_in(key, store, files) } else { activate::turn_off_in(key, store, files) };
         // Re-read even on error: a batch can fail after some files already changed.
         self.active = activate::read_active(key);

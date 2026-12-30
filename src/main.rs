@@ -18,6 +18,8 @@ mod fold;
 mod fonts;
 mod fontbase_import;
 mod my_collections;
+mod news;
+mod notice;
 mod grid;
 mod groups;
 mod header;

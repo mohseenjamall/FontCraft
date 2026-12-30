@@ -7,6 +7,7 @@ use eframe::egui::{self, RichText};
 
 use crate::app::FontApp;
 use crate::platform;
+use crate::notice::{Fix, Notice};
 use crate::theme::{self, color, space};
 use crate::widgets;
 
@@ -74,14 +75,15 @@ impl Mine {
 
     /// Saves collections to `path` via a temp file. Returns an error if `read_only` or write fails.
     /// An empty path (used in tests) saves nothing and returns Ok.
-    pub fn save(&self) -> Result<(), String> {
+    pub fn save(&self) -> Result<(), Notice> {
         if self.path.as_os_str().is_empty() {
             return Ok(());
         }
         if self.read_only {
-            return Err("collections.tsv can't be read, so it was left untouched".into());
+            return Err("Your collections file couldn’t be read, so this change wasn’t saved.".into());
         }
 
+        let failed = |e: &std::io::Error| Notice::with("Your collections couldn’t be saved.", Fix::Details(format!("can't save {}: {e}", self.path.display())));
         let mut lines: Vec<String> = Vec::new();
         for group in &self.groups {
             if group.families.is_empty() {
@@ -96,9 +98,9 @@ impl Mine {
 
         let tmp_path = self.path.with_extension("tsv.tmp");
         std::fs::create_dir_all(self.path.parent().unwrap_or_else(|| Path::new("")))
-            .map_err(|e| format!("could not create folder: {e}"))?;
-        std::fs::write(&tmp_path, text).map_err(|e| format!("could not write collections: {e}"))?;
-        std::fs::rename(&tmp_path, &self.path).map_err(|e| format!("could not save collections: {e}"))?;
+            .map_err(|e| failed(&e))?;
+        std::fs::write(&tmp_path, text).map_err(|e| failed(&e))?;
+        std::fs::rename(&tmp_path, &self.path).map_err(|e| failed(&e))?;
 
         Ok(())
     }
@@ -346,7 +348,7 @@ impl FontApp {
     pub(crate) fn undo_delete(&mut self, at: usize, group: Group, shown: bool) {
         // Its name may have been given to a new one since.
         if position(&self.mine.groups, &group.name).is_some() {
-            self.notice = Some(taken(&group.name));
+            self.notice = Some(taken(&group.name).into());
             return;
         }
         let at = at.min(self.mine.groups.len());
@@ -466,7 +468,7 @@ mod tests {
 
         // Save attempt should fail and not overwrite the file
         let err = mine.save().unwrap_err();
-        assert!(err.contains("can't be read"));
+        assert!(err.contains("couldn’t be read"));
 
         // File should be unchanged
         let content = fs::read(&path).unwrap();
@@ -553,7 +555,7 @@ mod tests {
         let mut mine = Mine::load(path);
         mine.read_only = true;
         let err = mine.save().unwrap_err();
-        assert_eq!(err, "collections.tsv can't be read, so it was left untouched");
+        assert_eq!(err.text, "Your collections file couldn’t be read, so this change wasn’t saved.");
 
         let _ = fs::remove_dir_all(&dir);
     }

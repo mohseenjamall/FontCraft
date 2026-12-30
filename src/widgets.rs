@@ -102,6 +102,7 @@ pub fn dialog(ctx: &egui::Context, id: &str, title: &str, width: f32, add: impl 
     let backdrop = Color32::from_black_alpha(107);
     let shown = egui::Modal::new(egui::Id::unique(id)).frame(frame).backdrop_color(backdrop).show(ctx, |ui| {
         ui.set_width(width);
+        ui.style_mut().interaction.selectable_labels = false;
         in_chrome(ui, |ui| {
             ui.label(RichText::new(title).font(FontId::new(size::DETAIL, theme::medium())));
             ui.add_space(space::XS);

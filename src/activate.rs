@@ -58,8 +58,8 @@ pub fn is_system_font(path: &Path) -> bool {
 }
 
 #[cfg(windows)]
-fn system_error(path: &Path) -> String {
-    format!("{}: System font: needs administrator", path.display())
+fn system_error(path: &Path) -> crate::notice::Notice {
+    format!("Windows owns {}. Changing it needs admin.", crate::notice::file_name(path)).into()
 }
 
 /// Registry value name for a file: "<stem> <fnv1a-32 of the lowercased path> (FontCraft)".
@@ -87,28 +87,31 @@ mod imp {
 
     use super::{OWN_SUFFIX, is_system_font, marker, norm, system_error};
     use crate::disabled::{Entry, Saved, data_path};
+    use crate::notice::{Notice, file_name};
 
-    /// Just the file name, for messages people read.
-    fn file_name(p: &Path) -> String {
-        p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned())
+    /// A font that could not be turned on or off; `what` names the step for the details.
+    fn err(on: bool, what: &str, path: &Path, e: impl std::fmt::Display) -> Notice {
+        let word = if on { "on" } else { "off" };
+        Notice::failed(&format!("{} couldn’t be turned {word}", file_name(path)), &format!("{what} {}", path.display()), &e)
     }
 
-    fn err(what: &str, path: &Path, e: impl std::fmt::Display) -> String {
-        format!("{what} {}: {e}", path.display())
+    /// Windows would not load the file.
+    fn unreadable(path: &Path) -> Notice {
+        format!("Windows couldn’t open {}. The file may be damaged or blocked. Try another copy.", file_name(path)).into()
     }
 
-    pub fn write_marker(key: &str, path: &Path) -> Result<(), String> {
-        let (k, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(key).map_err(|e| err("can't open the font list for", path, e))?;
-        k.set_value(marker(path), &path.as_os_str()).map_err(|e| err("can't remember", path, e))
+    pub fn write_marker(key: &str, path: &Path) -> Result<(), Notice> {
+        let (k, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(key).map_err(|e| err(true, "can't open the font list for", path, e))?;
+        k.set_value(marker(path), &path.as_os_str()).map_err(|e| err(true, "can't remember", path, e))
     }
 
     #[cfg(test)]
-    pub fn remove_marker(key: &str, path: &Path) -> Result<(), String> {
+    pub fn remove_marker(key: &str, path: &Path) -> Result<(), Notice> {
         let Ok(k) = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(key, winreg::enums::KEY_SET_VALUE) else {
             return Ok(()); // no key: nothing to remove
         };
         match k.delete_value(marker(path)) {
-            Err(e) if e.kind() != ErrorKind::NotFound => Err(err("can't forget", path, e)),
+            Err(e) if e.kind() != ErrorKind::NotFound => Err(err(false, "can't forget", path, e)),
             _ => Ok(()),
         }
     }
@@ -147,14 +150,14 @@ mod imp {
 
     /// Turns files off: saves their non-FontCraft values (before anything else), unloads them,
     /// deletes the values. Returns how many files were on.
-    pub fn turn_off_in(key: &str, store: &Path, paths: &[PathBuf]) -> Result<usize, String> {
+    pub fn turn_off_in(key: &str, store: &Path, paths: &[PathBuf]) -> Result<usize, Notice> {
         if let Some(p) = paths.iter().find(|p| is_system_font(p)) {
             return Err(system_error(p));
         }
         let k = match RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(key, KEY_READ | KEY_SET_VALUE) {
             Ok(k) => k,
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(0),
-            Err(e) => return Err(format!("can't open the font list: {e}")),
+            Err(e) => return Err(err(false, "can't open the font list for", paths.first().map_or(Path::new(""), |p| p), e)),
         };
         let found: Vec<(&PathBuf, Vec<(String, RegValue<'static>)>)> =
             paths.iter().map(|p| (p, values_for(&k, p))).filter(|(_, v)| !v.is_empty()).collect();
@@ -172,7 +175,7 @@ mod imp {
             // SAFETY: NUL-terminated buffer. A 0 return is fine: it may not be loaded, or be gone.
             unsafe { RemoveFontResourceW(wide(path).as_ptr()) };
             for (name, _) in vals {
-                k.delete_value(name).map_err(|e| err("can't turn off", path, e))?;
+                k.delete_value(name).map_err(|e| err(false, "can't turn off", path, e))?;
             }
         }
         if !found.is_empty() {
@@ -183,14 +186,14 @@ mod imp {
 
     /// Turns files on: puts saved values back byte for byte, or (for fonts with no saved values,
     /// e.g. from an added folder) writes a FontCraft marker. Returns how many files were off.
-    pub fn turn_on_in(key: &str, store: &Path, paths: &[PathBuf]) -> Result<usize, String> {
+    pub fn turn_on_in(key: &str, store: &Path, paths: &[PathBuf]) -> Result<usize, Notice> {
         if let Some(p) = paths.iter().find(|p| is_system_font(p)) {
             return Err(system_error(p));
         }
         if let Some(missing) = paths.iter().find(|p| !p.is_file()) {
-            return Err(format!("{} was moved or deleted. Rescan or remove its folder.", file_name(missing)));
+            return Err(Notice::gone(missing));
         }
-        let (k, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(key).map_err(|e| format!("can't open the font list: {e}"))?;
+        let (k, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(key).map_err(|e| err(true, "can't open the font list for", paths.first().map_or(Path::new(""), |p| p), e))?;
         let mut saved = Saved::load(store);
         let mut turned_on = 0;
         for path in paths {
@@ -203,12 +206,12 @@ mod imp {
             }
             // SAFETY: NUL-terminated buffer that outlives the call.
             if unsafe { AddFontResourceW(wide(path).as_ptr()) } == 0 {
-                return Err(format!("Windows couldn't load {}. The file may be damaged or blocked; try another copy.", file_name(path)));
+                return Err(unreadable(path));
             }
             for e in &entries {
-                let vtype = reg_type(e.vtype).ok_or_else(|| err("unknown saved value type for", path, e.vtype))?;
+                let vtype = reg_type(e.vtype).ok_or_else(|| err(true, "unknown saved value type for", path, e.vtype))?;
                 let value = RegValue { bytes: e.bytes.clone().into(), vtype };
-                k.set_raw_value(&e.name, &value).map_err(|er| err("can't turn on", path, er))?;
+                k.set_raw_value(&e.name, &value).map_err(|er| err(true, "can't turn on", path, er))?;
             }
             saved.remove(&entries);
             saved.save(store)?;
@@ -236,17 +239,17 @@ mod imp {
         unsafe { PostMessageW(HWND_BROADCAST, WM_FONTCHANGE, 0, 0) };
     }
 
-    pub fn activate_in(key: &str, paths: &[PathBuf]) -> Result<usize, String> {
+    pub fn activate_in(key: &str, paths: &[PathBuf]) -> Result<usize, Notice> {
         // Check every file first so a bad one leaves nothing half done.
         if let Some(missing) = paths.iter().find(|p| !p.is_file()) {
-            return Err(format!("{} was moved or deleted. Rescan or remove its folder.", file_name(missing)));
+            return Err(Notice::gone(missing));
         }
         let mut added = 0;
         let mut result = Ok(());
         for path in paths.iter().filter(|p| !is_owned(key, p)) {
             // SAFETY: `wide` returns a NUL-terminated UTF-16 buffer that outlives the call.
             if unsafe { AddFontResourceW(wide(path).as_ptr()) } == 0 {
-                result = Err(format!("Windows couldn't load {}. The file may be damaged or blocked; try another copy.", file_name(path)));
+                result = Err(unreadable(path));
                 break;
             }
             if let Err(e) = write_marker(key, path) {
@@ -265,7 +268,7 @@ mod imp {
 
     /// Removes FontCraft markers only (turn_off_in does this as part of its work); kept for tests.
     #[cfg(test)]
-    pub fn deactivate_in(key: &str, paths: &[PathBuf]) -> Result<usize, String> {
+    pub fn deactivate_in(key: &str, paths: &[PathBuf]) -> Result<usize, Notice> {
         let mut removed = 0;
         let mut result = Ok(());
         for path in paths.iter().filter(|p| is_owned(key, p)) {
@@ -523,7 +526,7 @@ pub(crate) mod tests {
         let s = Scratch::new("nofile");
         let f = s.dir.join("nope.ttf");
         let e = activate_in(&s.key, &[f.clone()]).unwrap_err();
-        assert!(e.contains("nope.ttf"), "{e}");
+        assert!(e.contains("nope.ttf"), "{e:?}");
         assert_eq!(s.value_count(), 0);
     }
 
@@ -632,8 +635,8 @@ pub(crate) mod tests {
         let arial = PathBuf::from(std::env::var_os("WINDIR").unwrap()).join(r"Fonts\arial.ttf");
         assert!(is_system_font(&arial));
         let e = turn_off_in(&s.key, &s.store(), &[arial.clone()]).unwrap_err();
-        assert!(e.contains("needs administrator"), "{e}");
-        assert!(turn_on_in(&s.key, &s.store(), &[arial]).unwrap_err().contains("needs administrator"));
+        assert!(e.contains("needs admin"), "{e:?}");
+        assert!(turn_on_in(&s.key, &s.store(), &[arial]).unwrap_err().contains("needs admin"));
         assert_eq!(s.value_count(), 0);
         assert!(!s.store().exists());
     }

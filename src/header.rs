@@ -173,25 +173,6 @@ impl FontApp {
             self.notice_box(ui);
         }
     }
-
-    /// What went wrong last, until it is closed.
-    pub(crate) fn notice_box(&mut self, ui: &mut egui::Ui) {
-        let Some(text) = self.notice.clone() else { return };
-        let frame = egui::Frame::NONE
-            .fill(color::card())
-            .stroke(egui::Stroke::new(1.0, color::canvas_line()))
-            .corner_radius(theme::radius::CONTROL)
-            .inner_margin(egui::Margin { left: 14, right: 40, top: 12, bottom: 12 });
-        let shown = frame.show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.add(egui::Label::new(RichText::new(text).color(color::danger())).wrap());
-        });
-        let rect = shown.response.rect;
-        if widgets::close(ui, ui.scope_id().with("close notice"), egui::pos2(rect.right() - 20.0, rect.center().y), "Close message").clicked() {
-            self.notice = None;
-        }
-        ui.add_space(space::S);
-    }
 }
 
 fn is_slash(e: &egui::Event) -> bool {

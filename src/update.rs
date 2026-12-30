@@ -6,6 +6,8 @@ use std::sync::mpsc::{Receiver, channel};
 
 use eframe::egui;
 
+use crate::notice::{Fix, Notice};
+
 pub const LATEST_URL: &str = "https://github.com/mohseenjamall/FontCraft/releases/latest";
 const RELEASE_PAGES: &str = "https://github.com/mohseenjamall/FontCraft/releases/";
 
@@ -132,21 +134,29 @@ fn sha256_hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn download(url: &str, to: &std::path::Path) -> Result<(), String> {
+/// Something on this computer got in the way.
+fn not_installed(tried: &str, e: &dyn std::fmt::Display) -> Notice {
+    Notice::with("The update couldn’t be installed.", Fix::Details(format!("{tried}: {e}")))
+}
+
+/// The download is not the file the release promises.
+const MISMATCH: &str = "The download didn’t match the original, so it wasn’t installed. Try again.";
+
+fn download(url: &str, to: &std::path::Path) -> Result<(), Notice> {
     let out = curl()
         .args(["-fsSL", "--max-time", "300", "-o"])
         .arg(to)
         .arg(url)
         .output()
-        .map_err(|e| format!("couldn't start the download: {e}"))?;
-    if out.status.success() { Ok(()) } else { Err(format!("download failed ({url})")) }
+        .map_err(|e| not_installed("can't start the download", &e))?;
+    if out.status.success() { Ok(()) } else { Err("The download stopped. Check your connection and try again.".into()) }
 }
 
 /// Downloads the release's program, checks it against the release's SHA256SUMS.txt and puts it in
 /// place of the running program. The new version runs from the next start (see `restart`).
-pub fn install(u: &Update) -> Result<(), String> {
-    version(&u.version).ok_or_else(|| format!("bad version {}", u.version))?;
-    let dir = private_temp_dir().map_err(|e| format!("couldn't make a download folder: {e}"))?;
+pub fn install(u: &Update) -> Result<(), Notice> {
+    version(&u.version).ok_or(MISMATCH)?;
+    let dir = private_temp_dir().map_err(|e| not_installed("couldn't make a download folder", &e))?;
     let result = install_in(u, &dir);
     let _ = std::fs::remove_dir_all(&dir);
     result
@@ -164,20 +174,23 @@ fn private_temp_dir() -> std::io::Result<std::path::PathBuf> {
     Ok(dir)
 }
 
-fn install_in(u: &Update, dir: &std::path::Path) -> Result<(), String> {
+fn install_in(u: &Update, dir: &std::path::Path) -> Result<(), Notice> {
     let base = format!("{DOWNLOADS}v{}/", u.version);
     let (exe, sums) = (dir.join(asset_name(&u.version)), dir.join("SHA256SUMS.txt"));
     download(&format!("{base}SHA256SUMS.txt"), &sums)?;
-    let listed = std::fs::read_to_string(&sums).map_err(|e| format!("couldn't read the checksums: {e}"))?;
-    let want = expected_hash(&listed, &asset_name(&u.version)).ok_or("the release doesn't list a checksum for the program")?;
+    let listed = std::fs::read_to_string(&sums).map_err(|e| not_installed("couldn't read the checksums", &e))?;
+    let want = expected_hash(&listed, &asset_name(&u.version)).ok_or(MISMATCH)?;
     download(&format!("{base}{}", asset_name(&u.version)), &exe)?;
-    let bytes = std::fs::read(&exe).map_err(|e| format!("couldn't read the download: {e}"))?;
+    let bytes = std::fs::read(&exe).map_err(|e| not_installed("couldn't read the download", &e))?;
     if sha256_hex(&bytes) != want {
-        return Err("the download doesn't match its checksum; nothing was changed".into());
+        return Err(MISMATCH.into());
     }
     #[cfg(unix)]
-    make_executable(&exe).map_err(|e| format!("couldn't make the download runnable: {e}"))?;
-    self_replace::self_replace(&exe).map_err(|e| format!("couldn't replace FontCraft (is it in a protected folder?): {e}"))
+    make_executable(&exe).map_err(|e| not_installed("couldn't make the download runnable", &e))?;
+    self_replace::self_replace(&exe).map_err(|e| {
+        eprintln!("could not replace FontCraft: {e}");
+        Notice::with("The update couldn’t be installed. FontCraft’s folder may be protected.", Fix::DownloadPage)
+    })
 }
 
 /// False on macOS: the program lives inside a signed FontCraft.app, and swapping it would break the
@@ -192,7 +205,7 @@ pub fn download_url(u: &Update) -> String {
 }
 
 /// Installs in the background; the result arrives on the receiver and the window repaints.
-pub fn spawn_install(u: Update, ctx: egui::Context) -> Receiver<Result<(), String>> {
+pub fn spawn_install(u: Update, ctx: egui::Context) -> Receiver<Result<(), Notice>> {
     let (tx, rx) = channel();
     std::thread::spawn(move || {
         let _ = tx.send(install(&u));
@@ -202,7 +215,7 @@ pub fn spawn_install(u: Update, ctx: egui::Context) -> Receiver<Result<(), Strin
 }
 
 /// Starts the (now updated) program again; the caller then closes this window.
-pub fn restart() -> Result<(), String> {
+pub fn restart() -> Result<(), Notice> {
     let exe = std::env::current_exe().map_err(|e| format!("couldn't find FontCraft: {e}"))?;
     Command::new(exe).spawn().map_err(|e| format!("updated, but couldn't restart: {e}"))?;
     // The close that follows must end this copy, not hide it.
@@ -212,9 +225,9 @@ pub fn restart() -> Result<(), String> {
 }
 
 /// Opens a release page in the default browser.
-pub fn open(url: &str) -> Result<(), String> {
+pub fn open(url: &str) -> Result<(), Notice> {
     if !trusted(url) {
-        return Err(format!("refused to open {url}"));
+        return Err(format!("refused to open {url}").into());
     }
     let opener = if cfg!(windows) {
         "explorer"
@@ -223,7 +236,7 @@ pub fn open(url: &str) -> Result<(), String> {
     } else {
         "xdg-open"
     };
-    Command::new(opener).arg(url).spawn().map(drop).map_err(|e| format!("couldn't open the download page: {e}"))
+    Command::new(opener).arg(url).spawn().map(drop).map_err(|_| Notice::no_browser(url))
 }
 
 #[cfg(test)]

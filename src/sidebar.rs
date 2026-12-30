@@ -10,14 +10,17 @@ use crate::toast::{Toast, Undo};
 use crate::widgets;
 
 /// The small line drawings in front of the rows (no icon font ships with the app).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub(crate) enum Icon {
+    #[default]
     All,
     On,
     Set,
     Folder,
     Computer,
     Heart,
+    Spark,
+    Download,
 }
 
 /// Draws `icon` on a 16 unit grid centred on `center`.
@@ -43,6 +46,12 @@ fn paint_icon(painter: &egui::Painter, center: egui::Pos2, icon: Icon, tint: Col
             line(&[(2.0, 3.0), (14.0, 3.0), (14.0, 11.0), (2.0, 11.0), (2.0, 3.0)]);
             line(&[(5.0, 13.8), (11.0, 13.8)]);
         }
+        Icon::Spark => line(&[(8.0, 1.8), (9.6, 6.4), (14.2, 8.0), (9.6, 9.6), (8.0, 14.2), (6.4, 9.6), (1.8, 8.0), (6.4, 6.4), (8.0, 1.8)]),
+        Icon::Download => {
+            line(&[(8.0, 2.5), (8.0, 10.5)]);
+            line(&[(4.8, 7.5), (8.0, 10.7), (11.2, 7.5)]);
+            line(&[(3.0, 13.5), (13.0, 13.5)]);
+        }
         Icon::Heart => line(&[
             (8.0, 13.5), (3.5, 9.5), (2.0, 7.0), (2.2, 4.5), (4.0, 3.0), (6.3, 3.2), (8.0, 5.2),
             (9.7, 3.2), (12.0, 3.0), (13.8, 4.5), (14.0, 7.0), (12.5, 9.5), (8.0, 13.5),
@@ -51,6 +60,7 @@ fn paint_icon(painter: &egui::Painter, center: egui::Pos2, icon: Icon, tint: Col
 }
 
 /// One row, in the full sidebar or in the strip.
+#[derive(Default)]
 pub(crate) struct Row<'a> {
     pub icon: Icon,
     pub label: &'a str,
@@ -60,6 +70,12 @@ pub(crate) struct Row<'a> {
     pub group: Option<Tally>,
     pub removable: bool,
     pub thin: bool,
+    /// In cobalt, for the one row that asks for something.
+    pub filled: bool,
+    /// A dot for something not seen yet.
+    pub dot: bool,
+    /// Turns in place of the icon.
+    pub busy: bool,
 }
 
 /// What was done to a row.
@@ -76,7 +92,9 @@ impl Row<'_> {
     }
 
     fn back(&self, ui: &egui::Ui, rect: egui::Rect, row: &egui::Response) -> Color32 {
-        if self.selected {
+        if self.filled {
+            ui.painter().rect_filled(rect, radius::CONTROL, if row.hovered() { color::COBALT_HOVER } else { color::COBALT });
+        } else if self.selected {
             ui.painter().rect(rect, radius::CONTROL, color::CHROME_RAISED, Stroke::new(1.0, color::CHROME_LINE), egui::StrokeKind::Inside);
         } else if row.hovered() {
             ui.painter().rect_filled(rect, radius::CONTROL, color::CHROME_HOVER);
@@ -84,7 +102,19 @@ impl Row<'_> {
         if row.has_focus() {
             ui.painter().rect_stroke(rect, radius::CONTROL, Stroke::new(1.5, color::accent()), egui::StrokeKind::Inside);
         }
-        if self.selected { color::CHROME_TEXT } else { color::CHROME_TEXT_DIM }
+        match (self.filled, self.selected || self.dot) {
+            (true, _) => Color32::WHITE,
+            (_, true) => color::CHROME_TEXT,
+            _ => color::CHROME_TEXT_DIM,
+        }
+    }
+
+    fn picture(&self, ui: &mut egui::Ui, center: egui::Pos2, tint: Color32) {
+        if self.busy {
+            egui::Spinner::new().color(tint).paint_at(ui, egui::Rect::from_center_size(center, egui::Vec2::splat(14.0)));
+        } else {
+            paint_icon(ui.painter(), center, self.icon, tint);
+        }
     }
 
     /// "4 of 9 on" for a group, else how many fonts.
@@ -110,7 +140,10 @@ impl Row<'_> {
             let font = FontId::new(size::SECONDARY, theme::medium());
             ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, initials(self.label), font, tint);
         } else {
-            paint_icon(ui.painter(), rect.center(), self.icon, tint);
+            self.picture(ui, rect.center(), tint);
+        }
+        if self.dot {
+            ui.painter().circle_filled(egui::pos2(rect.right() - 7.0, rect.top() + 7.0), 3.5, color::ACCENT_ON_DARK);
         }
         let dot = rect.max - egui::vec2(6.0, 6.0);
         match switch {
@@ -128,7 +161,10 @@ impl Row<'_> {
         self.name_it(&row);
         let tint = self.back(ui, rect, &row);
         let middle = rect.center().y;
-        paint_icon(ui.painter(), egui::pos2(rect.left() + space::S + 8.0, middle), self.icon, tint);
+        self.picture(ui, egui::pos2(rect.left() + space::S + 8.0, middle), tint);
+        if self.dot {
+            ui.painter().circle_filled(egui::pos2(rect.right() - space::S - 4.0, middle), 3.5, color::ACCENT_ON_DARK);
+        }
         let left = rect.left() + 2.0 * space::S + 16.0;
         // The numbers of all groups stand in one line, whether or not they have a switch.
         let end = rect.right() - if self.group.is_some() { 50.0 } else { space::S };
@@ -219,7 +255,7 @@ impl FontApp {
         self.add_menu(ui, thin);
         ui.add_space(if thin { space::S } else { space::M });
         // The rows scroll; what is above and the footer below stay in view.
-        let footer = if thin { 40.0 } else { 36.0 };
+        let footer = if thin { 40.0 } else { 36.0 } + self.news_rows() as f32 * 43.0;
         egui::ScrollArea::vertical()
             .id_salt("sidebar_groups")
             .auto_shrink([false, false])
@@ -227,10 +263,12 @@ impl FontApp {
             .scroll_bar_visibility(if thin { egui::scroll_area::ScrollBarVisibility::AlwaysHidden } else { Default::default() })
             .show(ui, |ui| self.sidebar_groups(ui, thin));
         ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-            let row = Row { icon: Icon::Heart, label: "Support FontCraft", count: None, selected: false, group: None, removable: false, thin };
+            let row = Row { icon: Icon::Heart, label: "Support FontCraft", thin, ..Row::default() };
             if row.show(ui).row.clicked() {
                 self.open_support(ui.ctx());
             }
+            ui.add_space(space::XS);
+            self.news(ui, thin);
         });
     }
 
@@ -318,7 +356,7 @@ impl FontApp {
     fn sidebar_groups(&mut self, ui: &mut egui::Ui, thin: bool) {
         let mut went = false;
         ui.spacing_mut().item_spacing.y = if thin { 0.0 } else { 2.0 };
-        let plain = |icon, label, count, selected| Row { icon, label, count: Some(count), selected, group: None, removable: false, thin };
+        let plain = |icon, label, count, selected| Row { icon, label, count: Some(count), selected, thin, ..Row::default() };
         let all = self.source.is_none() && self.collection.is_none() && self.my.is_none();
         if plain(Icon::All, "All fonts", self.families.len(), all).show(ui).row.clicked() {
             self.set_source(None);
@@ -379,7 +417,7 @@ impl FontApp {
         for i in 0..self.added_source.min(self.sources.len()) {
             let label = self.sources[i].0.clone();
             let count = self.source_tally.get(i).map_or(0, |t| t.fonts);
-            let row = Row { icon: Icon::Computer, label: &label, count: Some(count), selected: self.source == Some(i), group: None, removable: false, thin };
+            let row = Row { icon: Icon::Computer, label: &label, count: Some(count), selected: self.source == Some(i), group: None, thin, ..Row::default() };
             // Two of them can have the same name.
             if ui.push_id(i, |ui| row.show(ui)).inner.row.clicked() {
                 self.set_source(Some(i));
@@ -403,7 +441,7 @@ impl FontApp {
             // Folders can be removed once the scan is over (the scan knows folders by position).
             Group::Folder(i) => (Icon::Folder, self.source == Some(i), i >= self.fixed_sources && self.scan_done),
         };
-        let used = ui.push_id(format!("{group:?}"), |ui| Row { icon, label: &label, count: Some(tally.fonts), selected, group: Some(tally), removable, thin }.show(ui)).inner;
+        let used = ui.push_id(format!("{group:?}"), |ui| Row { icon, label: &label, count: Some(tally.fonts), selected, group: Some(tally), removable, thin, ..Row::default() }.show(ui)).inner;
         // F2 and Delete do what the menu does, for keyboard users.
         let key = |k| used.row.has_focus() && ui.input(|i| i.key_pressed(k));
         let mine = matches!(group, Group::Mine(_));

@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use eframe::egui::{self, Color32, FontId, RichText};
+use eframe::egui::{self, RichText};
 
 use crate::activate;
 use crate::charmap;
@@ -13,7 +13,6 @@ use crate::fonts::FontLoader;
 use crate::grid;
 use crate::scan::{self, Face};
 use crate::theme::{self, color};
-use crate::widgets;
 
 /// Preview size on the cards and rows; the reel has its own.
 pub(crate) const SIZE_MIN: f32 = 20.0;
@@ -162,7 +161,7 @@ pub struct FontApp {
     /// The saved list of turned-off values.
     pub(crate) store: PathBuf,
     /// Last activation error, shown under the toggle until clicked away.
-    pub(crate) notice: Option<String>,
+    pub(crate) notice: Option<crate::notice::Notice>,
     /// Fonts extracted from dropped or picked archives, and extraction errors, delivered from
     /// background threads.
     pub(crate) archive_import: Option<crate::added::ArchiveChannel>,
@@ -171,14 +170,18 @@ pub struct FontApp {
     /// (to turn on, to turn off, locked) for the families last shown; dropped when on/off state changes.
     pub(crate) bulk_cache: Option<(Vec<usize>, [usize; 3])>,
     /// The notes for the version just installed, shown as a banner until "Got it".
-    whats_new: Option<Vec<String>>,
+    pub(crate) whats_new: Option<Vec<String>>,
     /// A newer release, once the background check finds one; shown as a banner that stays.
-    update: Option<crate::update::Update>,
+    pub(crate) update: Option<crate::update::Update>,
     updates: Option<Receiver<crate::update::Update>>,
     /// Why the download page couldn't be opened, shown in the banner.
-    update_error: Option<String>,
+    pub(crate) update_error: Option<crate::notice::Notice>,
+    /// Installed, but the new version did not start by itself.
+    pub(crate) updated: bool,
+    /// Opens the card about this version once (for screenshots).
+    pub(crate) open_news: bool,
     /// Set while "Update now" downloads and swaps the program.
-    installing: Option<Receiver<Result<(), String>>>,
+    pub(crate) installing: Option<Receiver<Result<(), crate::notice::Notice>>>,
     /// The InstaPay QR while the support window is open.
     support_qr: Option<egui::TextureHandle>,
     support_error: Option<String>,
@@ -267,6 +270,8 @@ impl FontApp {
             update: None,
             updates: None,
             update_error: None,
+            updated: false,
+            open_news: false,
             installing: None,
             support_qr: None,
             support_error: None,
@@ -296,6 +301,7 @@ impl FontApp {
     /// Forces the current version's notes on screen (used with --screenshot).
     pub fn show_whats_new(&mut self) {
         self.whats_new = crate::whats_new::parse_notes(crate::whats_new::NOTES, env!("CARGO_PKG_VERSION"));
+        self.open_news = true;
     }
 
     /// Shows one family: its details panel open and the list searched down to it.
@@ -589,7 +595,6 @@ impl eframe::App for FontApp {
         if let Some(u) = self.updates.as_ref().and_then(|rx| rx.try_recv().ok()) {
             self.update = Some(u);
         }
-        self.update_banner(ui);
         self.sidebar(ui);
         let covered = self.details(ui);
         if let Some(qr) = &self.support_qr
@@ -599,7 +604,6 @@ impl eframe::App for FontApp {
         }
         self.fontbase_dialog(&ctx);
         self.bulk_dialog(&ctx);
-        self.whats_new_banner(ui);
         if !covered {
             self.main(ui);
             self.bar(&ctx);
@@ -609,96 +613,6 @@ impl eframe::App for FontApp {
 }
 
 impl FontApp {
-    /// Once, after an update: what changed. It sits above the list and never blocks it.
-    fn whats_new_banner(&mut self, ui: &mut egui::Ui) {
-        let Some(notes) = self.whats_new.clone() else { return };
-        let version = env!("CARGO_PKG_VERSION");
-        egui::Panel::top("whats_new")
-            .frame(
-                egui::Frame::NONE
-                    .fill(color::card())
-                    .stroke(egui::Stroke::new(1.0, color::canvas_line()))
-                    .inner_margin(egui::Margin::same(16)),
-            )
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("New in {version}")).font(FontId::new(15.0, theme::medium())).color(color::accent()));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if widgets::primary_button(ui, "Got it").clicked() {
-                            self.dismiss_whats_new();
-                        }
-                        if widgets::link(ui, "Full release notes").clicked() {
-                            self.notice = crate::update::open(&crate::update::release_page(version)).err();
-                        }
-                    });
-                });
-                ui.add_space(theme::space::XS);
-                for note in &notes {
-                    ui.add(egui::Label::new(RichText::new(format!("•  {note}")).size(13.0).color(color::ink_dim())).wrap());
-                }
-            });
-    }
-
-    fn dismiss_whats_new(&mut self) {
-        self.whats_new = None;
-    }
-
-    /// Topmost bar while a newer release exists; it can't be closed, only acted on.
-    fn update_banner(&mut self, ui: &mut egui::Ui) {
-        let Some(update) = self.update.clone() else { return };
-        let (text, url) = (format!("FontCraft {} is available.", update.version), update.url.clone());
-        let ctx = ui.ctx().clone();
-        if let Some(done) = self.installing.as_ref().and_then(|rx| rx.try_recv().ok()) {
-            self.installing = None;
-            match done.and_then(|()| crate::update::restart()) {
-                Ok(()) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
-                Err(e) => self.update_error = Some(e),
-            }
-        }
-        egui::Panel::top("update")
-            .frame(egui::Frame::NONE.fill(color::COBALT).inner_margin(egui::Margin::symmetric(16, 8)))
-            .show(ui, |ui| {
-                ui.horizontal_centered(|ui| {
-                    ui.label(RichText::new(text).color(Color32::WHITE));
-                    if self.installing.is_some() {
-                        ui.spinner();
-                        ui.label(RichText::new("Downloading the update…").color(Color32::WHITE));
-                    } else {
-                        let in_place = crate::update::installs_in_place();
-                        let label = if in_place { "Update now" } else { "Download update" };
-                        let button = egui::Button::new(
-                            RichText::new(label)
-                                .font(FontId::new(theme::size::BODY, theme::medium()))
-                                .color(color::accent()),
-                        )
-                        .fill(color::card())
-                        .corner_radius(theme::radius::CONTROL)
-                        .min_size(egui::vec2(0.0, 28.0));
-                        if ui.add(button).clicked() {
-                            self.update_error = None;
-                            if in_place {
-                                self.installing = Some(crate::update::spawn_install(update.clone(), ctx.clone()));
-                            } else {
-                                // macOS: the signed .app can't swap its own program; the user opens the new .dmg.
-                                self.update_error = crate::update::open(&crate::update::download_url(&update)).err();
-                            }
-                        }
-                        let page = egui::Button::new(RichText::new("What's new").color(Color32::WHITE))
-                            .fill(Color32::TRANSPARENT)
-                            .stroke(egui::Stroke::new(1.0, Color32::WHITE))
-                            .corner_radius(theme::radius::CONTROL)
-                            .min_size(egui::vec2(0.0, 28.0));
-                        if ui.add(page).clicked() {
-                            self.update_error = crate::update::open(&url).err();
-                        }
-                    }
-                    if let Some(e) = &self.update_error {
-                        ui.label(RichText::new(e).color(Color32::WHITE));
-                    }
-                });
-            });
-    }
-
     /// Why the list is empty and what to do about it; the first rule that fits wins.
     pub(crate) fn empty_text(&self) -> String {
         if !self.scan_done && self.families.is_empty() {
@@ -818,6 +732,8 @@ pub(crate) mod tests {
                 update: None,
                 updates: None,
                 update_error: None,
+            updated: false,
+            open_news: false,
                 installing: None,
                 support_qr: None,
                 support_error: None,
@@ -977,14 +893,6 @@ pub(crate) mod tests {
         app.toggle_in("X", &s.key, &s.store());
         assert!(app.notice.as_deref().is_some_and(|n| n.contains("gone.ttf")));
         assert!(app.active.is_empty());
-    }
-
-    #[test]
-    fn got_it_hides_the_banner() {
-        let mut app = FontApp::for_test(3, vec![]);
-        app.whats_new = Some(vec!["x".into()]);
-        app.dismiss_whats_new();
-        assert_eq!(app.whats_new, None);
     }
 
     #[test]
