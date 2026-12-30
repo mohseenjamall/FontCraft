@@ -18,13 +18,13 @@ use crate::widgets;
 // Slider limits read from FontBase's style.css / app.js (see MECHANICS.md).
 /// A bulk turn on/off over more families than this asks first.
 const BULK_CONFIRM: usize = 50;
-const SIZE_MIN: f32 = 6.0;
-const SIZE_MAX: f32 = 180.0;
-const SIZE_STEP: f64 = 2.0;
+pub(crate) const SIZE_MIN: f32 = 6.0;
+pub(crate) const SIZE_MAX: f32 = 180.0;
+pub(crate) const SIZE_STEP: f64 = 2.0;
 const SIZE_DEFAULT: f32 = 42.0;
 /// Grid cards draw the typed preview at this fixed size; the slider only drives the list.
 const CARD_TEXT_SIZE: f32 = 36.0;
-const WATERFALL: [f32; 4] = [72.0, 48.0, 24.0, 14.0];
+pub(crate) const WATERFALL: [f32; 4] = [72.0, 48.0, 24.0, 14.0];
 
 pub struct Family {
     pub name: String,
@@ -70,7 +70,7 @@ impl Family {
 }
 
 /// On for every app only when every one of its files is on (`active` holds `activate::norm` keys).
-fn all_active(active: &HashSet<PathBuf>, disabled: &HashSet<PathBuf>, fam: &Family) -> bool {
+pub(crate) fn all_active(active: &HashSet<PathBuf>, disabled: &HashSet<PathBuf>, fam: &Family) -> bool {
     let user_fonts = if cfg!(unix) { crate::platform::user_fonts_dir().unwrap_or_default() } else { PathBuf::new() };
     all_active_in(active, disabled, &user_fonts, Path::new(&activate::key()), fam)
 }
@@ -110,14 +110,14 @@ pub struct FontApp {
     pub(crate) scan_done: bool,
     pub(crate) faces: Vec<Face>,
     pub(crate) families: Vec<Family>,
-    loader: FontLoader,
+    pub(crate) loader: FontLoader,
     /// Cached character lists for the faces shown in the Characters tab.
-    charmap: charmap::Charmap,
+    pub(crate) charmap: charmap::Charmap,
     /// Which tab of the details panel is open: 0 = Styles, 1 = Characters.
-    charmap_tab: usize,
-    text: String,
-    size: f32,
-    search: String,
+    pub(crate) charmap_tab: usize,
+    pub(crate) text: String,
+    pub(crate) size: f32,
+    pub(crate) search: String,
     pub(crate) source: Option<usize>,
     /// A Library or Collections filter; exclusive with `source`.
     pub(crate) collection: Option<Collection>,
@@ -132,15 +132,15 @@ pub struct FontApp {
     /// UI state for the "My collections" sidebar rows and the "Add to collection" menus.
     pub(crate) my_ui: crate::my_collections::MyCollectionsUi,
     /// Whether the families show as a list or as a grid of cards.
-    view: grid::View,
+    pub(crate) view: grid::View,
     pub(crate) selected: Option<String>,
     pub(crate) selected_face: usize,
     /// Files on for this user through the registry (installed, FontCraft or FontBase), `norm` keys.
-    active: HashSet<PathBuf>,
+    pub(crate) active: HashSet<PathBuf>,
     /// Files whose registry values FontCraft saved when turning them off, `norm` keys.
-    disabled: HashSet<PathBuf>,
+    pub(crate) disabled: HashSet<PathBuf>,
     /// Files FontBase turned on (now or before FontCraft turned them off), `norm` keys.
-    fontbase_files: HashSet<PathBuf>,
+    pub(crate) fontbase_files: HashSet<PathBuf>,
     /// The saved list of turned-off values.
     store: PathBuf,
     /// Last activation error, shown under the toggle until clicked away.
@@ -278,7 +278,7 @@ impl FontApp {
     }
 
     /// Why this family can't be turned on or off (its first locked file), or `None`.
-    fn lock(fam: &Family) -> Option<&'static str> {
+    pub(crate) fn lock(fam: &Family) -> Option<&'static str> {
         fam.faces.iter().find_map(|f| activate::lock_reason(&f.path))
     }
 
@@ -286,7 +286,7 @@ impl FontApp {
         Self::lock(fam).is_none()
     }
 
-    fn toggle(&mut self, name: &str) {
+    pub(crate) fn toggle(&mut self, name: &str) {
         let store = self.store.clone();
         self.toggle_in(name, &activate::key(), &store);
     }
@@ -451,7 +451,7 @@ impl FontApp {
     }
 
     /// The person's text, or the font's own writing-system sample when they typed nothing.
-    fn sample(&self, face: &Face) -> String {
+    pub(crate) fn sample(&self, face: &Face) -> String {
         if self.text.trim().is_empty() {
             crate::samples::SCRIPTS[face.script as usize].1.to_owned()
         } else {
@@ -559,13 +559,13 @@ impl FontApp {
 }
 
 /// How to draw a sample: in the face itself, or dimmed in the fallback font when the face lacks a letter.
-struct Drawn {
-    font: FontId,
-    color: Color32,
-    has_all: bool,
+pub(crate) struct Drawn {
+    pub(crate) font: FontId,
+    pub(crate) color: Color32,
+    pub(crate) has_all: bool,
 }
 
-fn pick_font(ctx: &egui::Context, family: egui::FontFamily, sample: &str, size: f32, ink: Color32) -> Drawn {
+pub(crate) fn pick_font(ctx: &egui::Context, family: egui::FontFamily, sample: &str, size: f32, ink: Color32) -> Drawn {
     let own = FontId::new(size, family);
     if ctx.fonts_mut(|f| f.has_glyphs(&own, sample)) {
         Drawn { font: own, color: ink, has_all: true }
@@ -786,66 +786,6 @@ impl FontApp {
                     if let Some(e) = &self.update_error {
                         ui.label(RichText::new(e).color(Color32::WHITE));
                     }
-                });
-            });
-    }
-
-    fn header(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::top("header")
-            .exact_size(theme::HEADER_HEIGHT)
-            .frame(egui::Frame::NONE.fill(color::HEADER).inner_margin(egui::Margin::symmetric(16, 8)))
-            .show(ui, |ui| {
-                ui.horizontal_centered(|ui| {
-                    *ui.visuals_mut() = theme::chrome_visuals();
-                    let in_list = self.view == grid::View::List;
-                    // Narrow windows shrink the controls and drop the "Size" label so nothing is pushed out of the header.
-                    let avail = ui.available_width();
-                    let (slider_w, search_w, show_label) = if avail < 800.0 {
-                        (64.0, 120.0, false)
-                    } else if avail < 900.0 {
-                        (64.0, 120.0, true)
-                    } else {
-                        (100.0, 180.0, true)
-                    };
-                    // The size slider belongs to the list only; in the grid the preview box takes its freed width.
-                    let slider_w = if in_list { slider_w } else { 0.0 };
-                    let label_w = if in_list && show_label { 40.0 } else { 0.0 };
-                    let gaps = (if in_list { 4.0 } else { 3.0 }) * theme::space::M;
-                    let width = (avail - label_w - slider_w - 70.0 - 100.0 - search_w - gaps).max(100.0);
-                    // The preview text drives both views: the list sample and each grid card.
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.text)
-                            .hint_text("Type something to preview…")
-                            .desired_width(width)
-                            .min_size(egui::vec2(0.0, 28.0))
-                            .align(egui::Align2::LEFT_CENTER)
-                            .background_color(color::CHROME_RAISED),
-                    );
-                    ui.add_space(theme::space::M);
-                    if in_list {
-                        ui.scope(|ui| {
-                            ui.spacing_mut().slider_width = slider_w;
-                            if show_label {
-                                ui.label(RichText::new("Size").color(color::CHROME_TEXT_DIM));
-                            }
-                            widgets::ruler_slider(ui, &mut self.size, SIZE_MIN..=SIZE_MAX, SIZE_STEP);
-                        });
-                        ui.add_space(theme::space::M);
-                    }
-                    if let Some(i) = widgets::segmented(ui, &["List", "Grid"], if in_list { 0 } else { 1 }) {
-                        let view = if i == 1 { grid::View::Grid } else { grid::View::List };
-                        self.set_view(view);
-                        crate::store::save_view(view);
-                    }
-                    ui.add_space(theme::space::M);
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.search)
-                            .hint_text("Search fonts")
-                            .desired_width(search_w)
-                            .min_size(egui::vec2(0.0, 28.0))
-                            .align(egui::Align2::LEFT_CENTER)
-                            .background_color(color::CHROME_RAISED),
-                    );
                 });
             });
     }
@@ -1175,150 +1115,6 @@ impl FontApp {
             self.selected_face = 0;
         }
         self.collection_menu_on(&resp, &name);
-    }
-
-    fn details(&mut self, ui: &mut egui::Ui) {
-        let Some(name) = self.selected.clone() else { return };
-        let Some(fam) = self.families.iter().find(|f| f.name == name) else { return };
-        let faces = fam.faces.clone();
-        let files = fam.files();
-        let on = all_active(&self.active, &self.disabled, fam);
-        let saved_off = files.iter().any(|f| self.disabled.contains(&activate::norm(f)));
-        let by_fontbase = files.iter().any(|f| self.fontbase_files.contains(&activate::norm(f)));
-        let lock = Self::lock(fam);
-        let can = lock.is_none();
-        let can_remove = self.can_remove_added(fam);
-        let shares: Vec<String> = self
-            .families
-            .iter()
-            .filter(|f| f.name != name && f.faces.iter().any(|x| files.contains(&x.path)))
-            .map(|f| f.name.clone())
-            .collect();
-        let mut clicked = false;
-        let mut remove = false;
-        egui::Panel::right("details")
-            .default_size(420.0)
-            .max_size(ui.available_width() * 0.6)
-            .resizable(true)
-            .frame(egui::Frame::NONE.fill(color::card()).inner_margin(egui::Margin::same(16)))
-            .show(ui, |ui| {
-                ui.visuals_mut().override_text_color = Some(color::ink());
-                ui.visuals_mut().selection.bg_fill = color::selected();
-                ui.visuals_mut().selection.stroke.color = color::ink();
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(&name).size(theme::size::DETAIL).color(color::ink()));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if widgets::paper_button(ui, "×").on_hover_text("Close").clicked() {
-                            self.selected = None;
-                        }
-                    });
-                });
-                ui.label(RichText::new(faces[0].path.display().to_string()).font(FontId::new(theme::size::META, theme::mono())).color(color::ink_muted()));
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    let text = match (can, on) {
-                        (false, _) => if cfg!(windows) { "System font: needs administrator" } else { "Locked" },
-                        (true, true) => "Turn off",
-                        (true, false) => "Turn on",
-                    };
-                    // A locked font gets a plain label (a faded disabled button would fall under 4.5:1).
-                    if can {
-                        let resp = if on { widgets::paper_button(ui, text) } else { widgets::primary_button(ui, text) };
-                        clicked = resp.clicked();
-                    } else {
-                        ui.label(RichText::new(text).size(theme::size::SECONDARY).color(color::ink_dim()))
-                            .on_hover_text(lock.unwrap_or_default());
-                    }
-                    if on && can {
-                        ui.label(RichText::new("On for all apps").size(theme::size::SECONDARY).color(color::accent()));
-                    } else if saved_off {
-                        ui.label(RichText::new("Off. Turn on restores it as it was.").size(theme::size::SECONDARY).color(color::ink_muted()));
-                    }
-                    ui.add_space(theme::space::M);
-                    // The same menu the right-click opens, for anyone without a right button
-                    // (and for keyboard users, who can reach this button with Tab).
-                    let button = widgets::paper_button(ui, "Add to collection…").on_hover_text("Add or remove this font in your collections");
-                    egui::Popup::menu(&button)
-                        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                        .show(|ui| self.collection_menu(ui, &name));
-                });
-                if can_remove {
-                    ui.add_space(theme::space::XS);
-                    remove = widgets::paper_button(ui, "Remove from list")
-                        .on_hover_text("The font file stays on your disk")
-                        .clicked();
-                }
-                if by_fontbase && can {
-                    ui.label(RichText::new("FontBase may still show this font as on until you open it there.").size(11.0).color(color::ink_muted()));
-                }
-                if !shares.is_empty() && can {
-                    ui.label(
-                        RichText::new(format!("Also in this file: {}. They turn on and off together.", shares.join(", ")))
-                            .size(11.0)
-                            .color(color::ink_muted()),
-                    );
-                }
-                if let Some(n) = &self.notice {
-                    let notice = egui::Label::new(RichText::new(n).size(12.0).color(color::danger()))
-                        .sense(egui::Sense::click());
-                    if ui.add(notice).on_hover_text("Click to dismiss").clicked() {
-                        self.notice = None;
-                    }
-                }
-                ui.separator();
-                let mut tab = self.charmap_tab;
-                ui.horizontal(|ui| {
-                    if let Some(t) = widgets::segmented(ui, &["Styles", "Characters"], tab) {
-                        tab = t;
-                    }
-                });
-                self.charmap_tab = tab;
-                ui.add_space(theme::space::S);
-                match tab {
-                    0 => {
-                        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                            for (k, face) in faces.iter().enumerate() {
-                                let fam = self.loader.family(face);
-                                let label = RichText::new(&face.style).size(22.0);
-                                let label = match fam {
-                                    Some(f) => label.family(f),
-                                    None => label.color(color::canvas_line()),
-                                };
-                                if ui.selectable_label(self.selected_face == k, label).clicked() {
-                                    self.selected_face = k;
-                                }
-                            }
-                            ui.add_space(16.0);
-                            widgets::paper_section_label(ui, "Waterfall");
-                            let face = &faces[self.selected_face.min(faces.len() - 1)];
-                            let sample = self.sample(face);
-                            if let Some(f) = self.loader.family(face) {
-                                for size in WATERFALL {
-                                    let d = pick_font(ui.ctx(), f.clone(), &sample, size, color::ink());
-                                    ui.label(RichText::new(format!("{size} px")).font(FontId::new(theme::size::META, theme::mono())).color(color::ink_muted()));
-                                    ui.add(egui::Label::new(RichText::new(&sample).font(d.font).color(d.color)).wrap());
-                                }
-                            }
-                        });
-                    }
-                    _ => {
-                        let ctx = ui.ctx().clone();
-                        charmap::characters_tab(
-                            ui,
-                            &faces,
-                            self.selected_face,
-                            &mut self.loader,
-                            &mut self.charmap,
-                            &ctx,
-                        );
-                    }
-                }
-            });
-        if remove {
-            self.remove_added_family(&name);
-        } else if clicked {
-            self.toggle(&name);
-        }
     }
 }
 
