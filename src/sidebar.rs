@@ -386,8 +386,12 @@ impl FontApp {
                 went = true;
             }
         }
-        if went && self.fold.over() {
-            self.fold_sidebar(true, ui.input(|i| i.time));
+        if went && self.fold.narrow() {
+            // The fonts that were asked for are behind these.
+            self.selected = None;
+            if self.fold.over() {
+                self.fold_sidebar(true, ui.input(|i| i.time));
+            }
         }
     }
 

@@ -79,7 +79,7 @@ fn fit(wanted: f32, ink: egui::Vec2, room: egui::Vec2, wrap: bool) -> (f32, usiz
 }
 
 /// Whether text reads from the right.
-fn from_right(text: &str) -> bool {
+pub(crate) fn from_right(text: &str) -> bool {
     const HEBREW: u16 = 1 << 13;
     samples::scripts_in(text) & (samples::ARABIC | HEBREW) != 0
 }
@@ -177,7 +177,7 @@ impl FontApp {
             (true, true) => LOCK_W + space::M,
         };
         self.name(ui, i, foot.left_center(), foot.width() - end);
-        self.finish(ui, i, &resp, &look, foot.right_center());
+        self.finish(ui, i, &resp, &look, k, foot.right_center());
     }
 
     /// One row of the list: the name and the weights on top, the sample under them.
@@ -207,7 +207,7 @@ impl FontApp {
         };
         let label = one_line(ui.ctx(), &label, size::SECONDARY, room.width() - used - 10.0);
         ui.painter().galley(head + egui::vec2(used + 10.0, -label.size().y / 2.0), label, color::ink_dim());
-        self.finish(ui, i, &resp, &look, egui::pos2(inner.right(), head.y));
+        self.finish(ui, i, &resp, &look, k, egui::pos2(inner.right(), head.y));
     }
 
     /// The clickable area of a card or row, and how it stands.
@@ -286,14 +286,15 @@ impl FontApp {
     }
 
     /// The switch, what a click does, and the menu.
-    fn finish(&mut self, ui: &mut egui::Ui, i: usize, resp: &egui::Response, look: &Look, switch: egui::Pos2) {
+    fn finish(&mut self, ui: &mut egui::Ui, i: usize, resp: &egui::Response, look: &Look, k: usize, switch: egui::Pos2) {
         let name = self.families[i].name.clone();
         let toggled = look.switch && Self::quick_switch(ui, resp.id.with("switch"), switch, look.on, Self::lock(&self.families[i]));
         if toggled {
             self.toggle(&name);
         } else if resp.clicked() {
             self.selected = if look.selected { None } else { Some(name) };
-            self.selected_face = 0;
+            // It opens in the weight the pointer had it in.
+            self.style = look.weights.get(k).map(|s| (s.face, s.wght));
         }
         self.font_menu(resp, i);
     }
@@ -321,7 +322,7 @@ impl FontApp {
             }
             if widgets::menu_row(ui, "Details", None, color::ink()).clicked() {
                 self.selected = Some(name.clone());
-                self.selected_face = 0;
+                self.style = None;
                 ui.close();
             }
             head(ui, "Collections");
@@ -355,7 +356,7 @@ struct Look {
 }
 
 /// The sample over at most `lines` lines, ending in "…" when even that is too little.
-fn sample_galley(ctx: &egui::Context, text: &str, font: &FontFamily, wght: Option<u16>, px: f32, width: f32, lines: usize) -> Arc<Galley> {
+pub(crate) fn sample_galley(ctx: &egui::Context, text: &str, font: &FontFamily, wght: Option<u16>, px: f32, width: f32, lines: usize) -> Arc<Galley> {
     let one = lay_out(ctx, text, font, wght, px);
     if one.mesh_bounds.width() <= width + 1.0 {
         return one;

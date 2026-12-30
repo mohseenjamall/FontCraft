@@ -327,6 +327,35 @@ pub fn segmented(ui: &mut egui::Ui, labels: &[&str], selected: usize, marked: Op
     clicked
 }
 
+/// Tabs on the light canvas, each reachable with Tab. Returns the one clicked this frame.
+pub fn tabs(ui: &mut egui::Ui, labels: &[String], selected: usize) -> Option<usize> {
+    const HEIGHT: f32 = 30.0;
+    let font = FontId::new(size::BODY, theme::medium());
+    let widths: Vec<f32> = labels.iter().map(|l| ui.painter().layout_no_wrap(l.clone(), font.clone(), Color32::PLACEHOLDER).size().x + 2.0 * space::M).collect();
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(widths.iter().sum::<f32>() + 4.0, HEIGHT), egui::Sense::hover());
+    ui.painter().rect_stroke(rect, radius::CONTROL, Stroke::new(1.0, color::canvas_line()), egui::StrokeKind::Inside);
+    let mut left = rect.left() + 2.0;
+    let mut clicked = None;
+    for (i, label) in labels.iter().enumerate() {
+        let tab = egui::Rect::from_min_size(egui::pos2(left, rect.top() + 2.0), egui::vec2(widths[i], HEIGHT - 4.0));
+        left += widths[i];
+        let resp = ui.interact(tab, ui.scope_id().with(("tab", label)), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, i == selected, label));
+        if i == selected {
+            ui.painter().rect_filled(tab, 6.0, color::canvas_hover());
+        }
+        if resp.has_focus() {
+            ui.painter().rect_stroke(tab, 6.0, Stroke::new(1.0, color::accent()), egui::StrokeKind::Inside);
+        }
+        let tint = if i == selected || resp.hovered() { color::ink() } else { color::ink_dim() };
+        ui.painter().text(tab.center(), egui::Align2::CENTER_CENTER, label, font.clone(), tint);
+        if resp.clicked() {
+            clicked = Some(i);
+        }
+    }
+    clicked
+}
+
 /// Room the pin takes in the header, with and without its label.
 pub const PIN_WIDE: f32 = 126.0;
 pub const PIN_NARROW: f32 = 28.0;

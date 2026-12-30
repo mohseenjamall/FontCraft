@@ -58,6 +58,10 @@ impl Fold {
         if self.narrow { !self.peek } else { self.slim }
     }
 
+    pub fn narrow(&self) -> bool {
+        self.narrow
+    }
+
     /// Open over the fonts, not beside them.
     pub fn over(&self) -> bool {
         self.narrow && self.peek

@@ -49,7 +49,7 @@ pub fn script_mask(has: impl Fn(char) -> bool) -> u16 {
 }
 
 /// Index into [`SCRIPTS`] of the script a letter belongs to, by Unicode block.
-fn script_index(c: char) -> Option<usize> {
+pub fn script_index(c: char) -> Option<usize> {
     Some(match c as u32 {
         _ if c.is_ascii_alphabetic() => 0,
         0x00C0..=0x024F | 0x1E00..=0x1EFF => 0,

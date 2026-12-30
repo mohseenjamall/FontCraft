@@ -249,6 +249,11 @@ fn fit(asked: f32, height: f32, room: f32, width_at_measure: f32) -> f32 {
     asked.min(height * 0.42).min(by_width).max(12.0).floor()
 }
 
+/// How far down the first line stands.
+pub(crate) fn baseline(galley: &Galley) -> f32 {
+    galley.rows.first().and_then(|row| row.glyphs.first().map(|g| row.pos.y + g.pos.y)).unwrap_or(0.0)
+}
+
 /// One line of the interface font, cut with an ellipsis at `width`.
 pub(crate) fn one_line(ctx: &egui::Context, text: &str, size: f32, width: f32) -> Arc<Galley> {
     let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), FontId::proportional(size), Color32::PLACEHOLDER);

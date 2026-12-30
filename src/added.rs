@@ -222,7 +222,7 @@ impl FontApp {
         }
         if self.selected.as_ref().is_some_and(|name| !self.families.iter().any(|f| &f.name == name)) {
             self.selected = None;
-            self.selected_face = 0;
+            self.style = None;
         }
     }
 

@@ -37,7 +37,7 @@ pub struct Stop {
 }
 
 /// The usual name of a weight.
-fn weight_name(w: u16) -> &'static str {
+pub fn weight_name(w: u16) -> &'static str {
     match (w + 50) / 100 {
         0 | 1 => "Thin",
         2 => "ExtraLight",
@@ -323,7 +323,7 @@ impl FontApp {
     pub(crate) fn open_reel_details(&mut self, i: usize) {
         let fam = &self.families[i];
         let stops = stops(fam);
-        self.selected_face = stops.get(self.reel.stop_of(fam, &stops)).map_or(0, |s| s.face);
+        self.style = stops.get(self.reel.stop_of(fam, &stops)).map(|s| (s.face, s.wght));
         self.selected = Some(fam.name.clone());
     }
 
@@ -659,7 +659,7 @@ pub(crate) mod tests {
         b.run(vec![key(Key::ArrowUp)]);
         b.run(vec![]);
         assert_eq!(b.app.selected.as_deref(), Some("C"), "the details follow the reel");
-        assert_eq!(b.app.selected_face, 1, "in the weight chosen for C");
+        assert_eq!(b.app.style.map(|s| s.0), Some(1), "in the weight chosen for C");
         b.run(vec![key(Key::Escape)]);
         assert_eq!(b.app.selected, None);
         b.run(vec![button(middle, true), button(middle, false)]);

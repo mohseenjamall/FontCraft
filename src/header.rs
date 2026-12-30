@@ -169,7 +169,14 @@ impl FontApp {
     /// What went wrong, until it is closed. The details panel shows it itself.
     fn notice_row(&mut self, ui: &mut egui::Ui) {
         let in_details = self.selected.as_ref().is_some_and(|name| self.families.iter().any(|f| &f.name == name));
-        let Some(text) = self.notice.clone().filter(|_| !in_details) else { return };
+        if !in_details {
+            self.notice_box(ui);
+        }
+    }
+
+    /// What went wrong last, until it is closed.
+    pub(crate) fn notice_box(&mut self, ui: &mut egui::Ui) {
+        let Some(text) = self.notice.clone() else { return };
         let frame = egui::Frame::NONE
             .fill(color::card())
             .stroke(egui::Stroke::new(1.0, color::canvas_line()))

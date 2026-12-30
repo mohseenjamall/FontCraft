@@ -20,7 +20,6 @@ pub(crate) const SIZE_MIN: f32 = 20.0;
 pub(crate) const SIZE_MAX: f32 = 80.0;
 pub(crate) const SIZE_STEP: f64 = 2.0;
 const SIZE_DEFAULT: f32 = 42.0;
-pub(crate) const WATERFALL: [f32; 4] = [72.0, 48.0, 24.0, 14.0];
 
 pub struct Family {
     pub name: String,
@@ -117,7 +116,7 @@ pub struct FontApp {
     /// Cached character lists for the faces shown in the Characters tab.
     pub(crate) charmap: charmap::Charmap,
     /// Which tab of the details panel is open: 0 = Styles, 1 = Characters.
-    pub(crate) charmap_tab: usize,
+    pub(crate) tab: crate::details::Tab,
     pub(crate) text: String,
     pub(crate) size: f32,
     pub(crate) search: String,
@@ -152,7 +151,8 @@ pub struct FontApp {
     pub(crate) stage: egui::Rect,
     pub(crate) reel: crate::reel::Reel,
     pub(crate) selected: Option<String>,
-    pub(crate) selected_face: usize,
+    /// The style chosen in the details; `None` for the usual one.
+    pub(crate) style: Option<crate::details::Style>,
     /// Files on for this user through the registry (installed, FontCraft or FontBase), `norm` keys.
     pub(crate) active: HashSet<PathBuf>,
     /// Files whose registry values FontCraft saved when turning them off, `norm` keys.
@@ -230,8 +230,8 @@ impl FontApp {
             faces: Vec::new(),
             families: Vec::new(),
             loader: FontLoader::new(),
-            charmap: charmap::Charmap::new(),
-            charmap_tab: 0,
+            charmap: Default::default(),
+            tab: Default::default(),
             text: String::new(),
             size: SIZE_DEFAULT,
             search: String::new(),
@@ -254,7 +254,7 @@ impl FontApp {
             stage: egui::Rect::ZERO,
             reel: crate::reel::Reel::with_sound(crate::sound::file()),
             selected: None,
-            selected_face: 0,
+            style: None,
             active: activate::read_active(&activate::key()),
             disabled: activate::read_disabled(&store),
             fontbase_files: fontbase_files(&store),
@@ -413,15 +413,6 @@ impl FontApp {
         self.scan_done && !self.loader.waiting()
     }
 
-    /// The person's text, or the font's own writing-system sample when they typed nothing.
-    pub(crate) fn sample(&self, face: &Face) -> String {
-        if self.text.trim().is_empty() {
-            crate::samples::SCRIPTS[face.script as usize].1.to_owned()
-        } else {
-            self.text.clone()
-        }
-    }
-
     fn receive_faces(&mut self) {
         let (new, done) = self.scan.poll();
         self.scan_done = done;
@@ -479,7 +470,7 @@ impl FontApp {
         self.refresh_counts();
         if self.selected.as_ref().is_some_and(|name| !self.families.iter().any(|f| &f.name == name)) {
             self.selected = None;
-            self.selected_face = 0;
+            self.style = None;
         }
         true
     }
@@ -512,21 +503,6 @@ impl FontApp {
                     && f.scripts & need == need
             })
             .collect()
-    }
-}
-
-/// How to draw a sample: in the face itself, or dimmed in the fallback font when the face lacks a letter.
-pub(crate) struct Drawn {
-    pub(crate) font: FontId,
-    pub(crate) color: Color32,
-}
-
-pub(crate) fn pick_font(ctx: &egui::Context, family: egui::FontFamily, sample: &str, size: f32, ink: Color32) -> Drawn {
-    let own = FontId::new(size, family);
-    if ctx.fonts_mut(|f| f.has_glyphs(&own, sample)) {
-        Drawn { font: own, color: ink }
-    } else {
-        Drawn { font: FontId::proportional(size), color: color::ink_muted() }
     }
 }
 
@@ -615,7 +591,7 @@ impl eframe::App for FontApp {
         }
         self.update_banner(ui);
         self.sidebar(ui);
-        self.details(ui);
+        let covered = self.details(ui);
         if let Some(qr) = &self.support_qr
             && crate::support::dialog(&ctx, qr, &mut self.support_error)
         {
@@ -624,8 +600,10 @@ impl eframe::App for FontApp {
         self.fontbase_dialog(&ctx);
         self.bulk_dialog(&ctx);
         self.whats_new_banner(ui);
-        self.main(ui);
-        self.bar(&ctx);
+        if !covered {
+            self.main(ui);
+            self.bar(&ctx);
+        }
         self.show_toast(&ctx);
     }
 }
@@ -804,8 +782,8 @@ pub(crate) mod tests {
                 families: group(&faces),
                 faces,
                 loader: FontLoader::new(),
-                charmap: charmap::Charmap::new(),
-                charmap_tab: 0,
+                charmap: Default::default(),
+                tab: Default::default(),
                 text: String::new(),
                 size: SIZE_DEFAULT,
                 search: String::new(),
@@ -828,7 +806,7 @@ pub(crate) mod tests {
                 stage: egui::Rect::ZERO,
                 reel: crate::reel::Reel::new(),
                 selected: None,
-                selected_face: 0,
+                style: None,
                 active: HashSet::new(),
                 disabled: HashSet::new(),
                 fontbase_files: HashSet::new(),
