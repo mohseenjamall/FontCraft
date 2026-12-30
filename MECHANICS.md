@@ -35,7 +35,7 @@ they come back exactly:
 | Turn off | `RemoveFontResourceW(path)` (a 0 return is fine: the file may be gone), then delete the marker | follows 0x1800017f0 |
 | Broadcast | `PostMessageW(HWND_BROADCAST, WM_FONTCHANGE, 0, 0)` once per batch that changed something | 0x180001200 / 0x1800017f0 |
 | What counts as on | every file of the family has some value in `HKCU\…\Fonts` (any name: `X (TrueType)`, `(FontBase)`, `(FontCraft)`) whose data is that file and the file exists; off-and-saved when its values are in the saved list | FontCraft decision |
-| Who may toggle | every family with no file directly in `%WINDIR%\Fonts`; those are system fonts (HKLM, all users) and show "System font: needs administrator" | FontCraft decision |
+| Who may toggle | every family with no file directly in `%WINDIR%\Fonts`; those are system fonts (HKLM, all users) and show "Needs admin" | FontCraft decision |
 | Values of a file | every `HKCU\…\Fonts` value whose REG_SZ / REG_EXPAND_SZ data is the file, compared case-insensitively; relative names resolve against `%LOCALAPPDATA%\Microsoft\Windows\Fonts` | `activate::values_for`, `disabled::data_path` |
 | Turn off (installed / FontBase) | save each value (name, type, raw bytes) to `%APPDATA%\FontCraft\disabled.tsv` first, then `RemoveFontResourceW`, delete the values, `WM_FONTCHANGE`. A `(FontCraft)` marker is just removed, not saved | `activate::turn_off_in` |
 | Turn on (saved) | `AddFontResourceW`, write every saved value back byte for byte under its original name, drop them from the saved list, `WM_FONTCHANGE`; with nothing saved, write a `(FontCraft)` marker | `activate::turn_on_in` |
@@ -57,22 +57,22 @@ before returning, so it stays unread. It is the browser's page default, not Font
 | When | once per start, on a background thread, `curl.exe -s --max-time 10`, no console window | FontCraft decision |
 | Newer | `vMAJOR.MINOR.PATCH` (leading `v` optional, missing parts 0, `-`/`+` suffix ignored) strictly above `CARGO_PKG_VERSION` | `update::is_newer` |
 | Trusted link | the button only opens URLs starting `https://github.com/mohseenjamall/FontCraft/releases/` with no spaces, quotes, backslashes or `..` | `update::trusted` |
-| Banner | top bar in the accent colour, cannot be closed: "FontCraft <version> is available." + Download update and What's new (the release page) | `app::update_banner` |
-| macOS install | never replaces itself (inside a signed `FontCraft.app` that would break the signature); the banner's **Download update** opens `…/releases/download/v<version>/FontCraft-<version>-macos.dmg` | `update::installs_in_place`, `update::download_url` |
-| No answer | offline, blocked, no curl, private repo (404) → no banner, no error | `update::check` |
+| Row and card | row at the foot of the sidebar, "Update to <version>"; it opens a card with **Update now** (**Download update** on macOS) and **What’s new** (the release page) | `src/news.rs` |
+| macOS install | never replaces itself (inside a signed `FontCraft.app` that would break the signature); the card's **Download update** opens `…/releases/download/v<version>/FontCraft-<version>-macos.dmg` | `update::installs_in_place`, `update::download_url` |
+| No answer | offline, blocked, no curl, private repo (404) → no row, no error | `update::check` |
 | Checks | `--screenshot` runs skip the network unless `FONTCRAFT_LATEST=<tag>` stands in for GitHub's answer | `main.rs` |
 
-### What's new banner (`src/whats_new.rs`)
+### What's new (`src/whats_new.rs`, `src/news.rs`)
 
 | Rule | Value | Source |
 |---|---|---|
 | Notes | `assets/whats-new.md`, one `## <version>` section of `- ` bullets each, built into the program | `whats_new::NOTES`, `whats_new::parse_notes` |
 | When | first start of a newer version than the one saved in `seen_version.txt` (next to `folders.txt`); only the running version's notes show, even if versions were skipped | `whats_new::should_show` |
-| Once | the version is saved at start, so the banner shows once even if closed without clicking | `app::start_notes` |
+| Once | the version is saved at start, so the row shows once even if closed without clicking | `app::start_notes` |
 | Never | a fresh install (no or unreadable file), the same version, a downgrade, or a version with no notes | `whats_new::on_start` |
-| Banner | white card above the list: "New in <version>", the bullets, **Got it** (closes it) and **Full release notes** (that version's release page, same trusted-link rule as the update notice) | `app::whats_new_banner`, `update::release_page` |
+| Row and card | **What’s new** row at the foot of the sidebar; its card holds "New in <version>", the bullets, **Got it** (closes it) and **All release notes** (that version's release page, same trusted-link rule as the update notice) | `src/news.rs`, `update::release_page` |
 | Release guard | `scripts/check-whats-new.mjs` fails CI and the release workflow when `Cargo.toml`'s version has no section with 1 to 6 bullets | `scripts/check-whats-new.mjs` |
-| Screenshots | `--whats-new` forces the banner | `main.rs` |
+| Screenshots | `--whats-new` opens the card | `main.rs` |
 
 ## Windows installer (`packaging/windows/FontCraft.iss`)
 

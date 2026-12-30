@@ -80,7 +80,7 @@ impl Saved {
     }
 
     /// Writes to a temp file next to it, then renames, so a crash can't leave half a file.
-    pub fn save(&self, file: &Path) -> Result<(), String> {
+    pub fn save(&self, file: &Path) -> Result<(), crate::notice::Notice> {
         let mut text: String = self.entries.iter().map(|e| format!("{}\t{}\t{}\n", e.vtype, hex(e.name.as_bytes()), hex(&e.bytes))).collect();
         for line in &self.unreadable {
             text.push_str(line);
@@ -90,7 +90,7 @@ impl Saved {
         file.parent().map_or(Ok(()), std::fs::create_dir_all)
             .and_then(|()| std::fs::write(&tmp, text))
             .and_then(|()| std::fs::rename(&tmp, file))
-            .map_err(|e| format!("can't save the list of turned-off fonts in {}: {e}", file.display()))
+            .map_err(|e| crate::notice::Notice::failed("The list of fonts you turned off couldn’t be saved", &format!("can't save {}", file.display()), &e))
     }
 
     /// Adds an entry unless an identical one is already saved.

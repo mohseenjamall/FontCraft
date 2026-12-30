@@ -7,9 +7,12 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
-use eframe::egui;
+use eframe::egui::{self, FontId, RichText, Stroke};
 
 use crate::app::FontApp;
+use crate::theme::{self, color, radius, size, space};
+use crate::toast::Toast;
+use crate::widgets;
 
 /// What can be brought over.
 #[derive(Debug, Default, PartialEq)]
@@ -159,44 +162,108 @@ impl FontApp {
     pub(crate) fn fontbase_dialog(&mut self, ctx: &egui::Context) {
         let Some(offer) = &self.fontbase_offer else { return };
         let new = offer.as_ref().map(|found| self.not_yet_imported(found));
-        let (mut import, mut close) = (false, false);
-        let shown = egui::Modal::new(egui::Id::unique("fontbase")).show(ctx, |ui| {
-            ui.set_width(320.0);
-            ui.heading("Import from FontBase");
+        let nothing = new.as_ref().is_ok_and(|n| *n == Found::default());
+        let (mut import, mut again, mut close) = (false, false, false);
+        let title = match &new {
+            Err(_) => "FontBase couldn’t be read",
+            Ok(_) if nothing => "Nothing new to import",
+            Ok(_) => "Import from FontBase",
+        };
+        close |= widgets::dialog(ctx, "fontbase", title, 400.0, |ui| {
+            let corner = ui.max_rect().right_top() + egui::vec2(-8.0, 12.0);
+            close |= widgets::close(ui, ui.scope_id().with("close import"), corner, "Close").clicked();
+            let say = |ui: &mut egui::Ui, text: &str| drop(ui.label(RichText::new(text).color(color::ink_dim())));
             match &new {
-                Err(e) => {
-                    ui.label(e.as_str());
-                }
-                Ok(new) if *new == Found::default() => {
-                    ui.label("Everything in FontBase is already here.");
-                }
+                Err(_) => say(ui, "Close FontBase and try again."),
+                Ok(_) if nothing => say(ui, "Everything in FontBase is already here."),
                 Ok(new) => {
-                    ui.label(format!("Folders: {}", new.folders.len()));
-                    ui.label(format!("Single fonts: {}", new.files.len()));
-                    ui.label(format!("Collections: {}", new.groups.len()));
-                    egui::ScrollArea::vertical().max_height(160.0).show(ui, |ui| {
-                        for (name, families) in &new.groups {
-                            ui.label(format!("  {name} ({} families)", families.len()));
-                        }
-                    });
-                    ui.label("FontBase itself is not changed.");
+                    say(ui, "This is what FontBase has and FontCraft doesn’t. Importing doesn’t change FontBase.");
+                    ui.add_space(space::M);
+                    totals(ui, new);
+                    if !new.groups.is_empty() {
+                        ui.add_space(space::M);
+                        collections(ui, &new.groups);
+                    }
                 }
             }
-            ui.separator();
-            ui.horizontal(|ui| {
-                if new.as_ref().is_ok_and(|n| *n != Found::default()) {
-                    import = ui.button("Import").clicked();
+            ui.add_space(space::L);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| match &new {
+                Err(_) => {
+                    again = widgets::primary_button(ui, "Try again").clicked();
+                    close |= widgets::paper_button(ui, "Close").clicked();
                 }
-                close = ui.button("Close").clicked();
+                Ok(_) if nothing => close |= widgets::primary_button(ui, "Done").clicked(),
+                Ok(_) => {
+                    import = widgets::primary_button(ui, "Import").clicked();
+                    close |= widgets::paper_button(ui, "Cancel").clicked();
+                }
             });
         });
         if import && let Ok(new) = new {
+            let text = imported(new.folders.len(), new.files.len(), new.groups.len());
             self.import_fontbase(new);
+            if self.notice.is_none() {
+                self.toast = Some(Toast::new(text));
+            }
         }
-        if import || close || shown.should_close() {
+        if again {
+            self.fontbase_offer = self.fontbase_data.as_deref().map(read);
+        } else if import || close {
             self.fontbase_offer = None;
         }
     }
+}
+
+/// "Imported 3 folders, 1 font and 4 collections", leaving out what there was none of.
+fn imported(folders: usize, files: usize, groups: usize) -> String {
+    let parts: Vec<String> = [(folders, "folder"), (files, "font"), (groups, "collection")]
+        .into_iter()
+        .filter(|(n, _)| *n > 0)
+        .map(|(n, what)| counted(n, what))
+        .collect();
+    match parts.as_slice() {
+        [start @ .., last] if !start.is_empty() => format!("Imported {} and {last}", start.join(", ")),
+        _ => format!("Imported {}", parts.concat()),
+    }
+}
+
+fn counted(n: usize, what: &str) -> String {
+    format!("{n} {what}{}", if n == 1 { "" } else { "s" })
+}
+
+/// Three numbers side by side.
+fn totals(ui: &mut egui::Ui, new: &Found) {
+    let gap = space::S;
+    let width = (ui.available_width() - 2.0 * gap) / 3.0;
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 64.0), egui::Sense::hover());
+    let parts = [(new.folders.len(), "folder"), (new.files.len(), "single font"), (new.groups.len(), "collection")];
+    for (i, (n, what)) in parts.into_iter().enumerate() {
+        let at = rect.min + egui::vec2(i as f32 * (width + gap), 0.0);
+        let cell = egui::Rect::from_min_size(at, egui::vec2(width, rect.height()));
+        ui.painter().rect_stroke(cell, radius::CONTROL, Stroke::new(1.0, color::POPUP_LINE), egui::StrokeKind::Inside);
+        let what = format!("{what}{}", if n == 1 { "" } else { "s" });
+        ui.painter().text(at + egui::vec2(12.0, 10.0), egui::Align2::LEFT_TOP, n, FontId::new(20.0, theme::medium()), color::ink());
+        ui.painter().text(at + egui::vec2(12.0, 36.0), egui::Align2::LEFT_TOP, what, FontId::proportional(size::META), color::ink_dim());
+    }
+}
+
+/// The collections by name, each with its number of fonts.
+fn collections(ui: &mut egui::Ui, groups: &[(String, Vec<String>)]) {
+    egui::Frame::NONE.stroke(Stroke::new(1.0, color::POPUP_LINE)).corner_radius(radius::CONTROL).inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
+        egui::ScrollArea::vertical().max_height(150.0).show(ui, |ui| {
+            for (name, families) in groups {
+                ui.horizontal(|ui| {
+                    ui.set_min_height(26.0);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(RichText::new(families.len().to_string()).font(FontId::monospace(size::META)).color(color::ink_dim()));
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            ui.add(egui::Label::new(RichText::new(name).color(color::ink())).truncate());
+                        });
+                    });
+                });
+            }
+        });
+    });
 }
 
 fn files_under(dir: &Path, depth: u8, out: &mut Vec<PathBuf>) {
@@ -531,6 +598,13 @@ mod tests {
             file.extend(batch);
         }
         file
+    }
+
+    #[test]
+    fn the_import_is_summed_up_in_words() {
+        assert_eq!(imported(3, 12, 4), "Imported 3 folders, 12 fonts and 4 collections");
+        assert_eq!(imported(0, 1, 2), "Imported 1 font and 2 collections");
+        assert_eq!(imported(1, 0, 0), "Imported 1 folder");
     }
 
     #[test]

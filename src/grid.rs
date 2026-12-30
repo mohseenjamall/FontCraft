@@ -4,16 +4,29 @@ use std::ops::Range;
 use crate::theme::space;
 
 /// Which way the families are shown; the grid is the default.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum View {
     List,
     Grid,
+    Reel,
 }
 
 impl View {
-    /// "list" (any case, trimmed) is the list; anything else is the grid.
+    /// In the order the switch shows them.
+    pub const ALL: [View; 3] = [View::Grid, View::List, View::Reel];
+
+    /// A stored form in any case, trimmed; anything else is the grid.
     pub fn parse(s: &str) -> View {
-        if s.trim().eq_ignore_ascii_case("list") { View::List } else { View::Grid }
+        View::ALL.into_iter().find(|v| s.trim().eq_ignore_ascii_case(v.as_str())).unwrap_or(View::Grid)
+    }
+
+    /// Its name on the switch.
+    pub fn label(self) -> &'static str {
+        match self {
+            View::List => "List",
+            View::Grid => "Grid",
+            View::Reel => "Reel",
+        }
     }
 
     /// The stored form, also what `view.txt` holds.
@@ -21,35 +34,40 @@ impl View {
         match self {
             View::List => "list",
             View::Grid => "grid",
+            View::Reel => "reel",
         }
     }
 }
 
-/// Side of a square card.
-pub const CARD_SIZE: f32 = 136.0;
-/// Height reserved under the card for the family name.
-pub const NAME_H: f32 = 34.0;
+/// Gap between cards.
+pub const GAP: f32 = space::M;
+/// The most cards beside each other, however wide the window.
+const MOST: usize = 5;
 
-/// Gap between cards, and the same gap above the name area.
-const GAP: f32 = space::L;
+/// How many cards fit in `width` at preview size `size`; never less than one.
+pub fn columns(width: f32, size: f32) -> usize {
+    let least = (size * 5.0).max(190.0);
+    // A cast of NaN or a negative number gives 0.
+    (((width + GAP) / (least + GAP)) as usize).clamp(1, MOST)
+}
 
-/// How many cards fit in `avail_width`, counting the gaps; never less than one.
-pub fn columns(avail_width: f32) -> usize {
-    if !avail_width.is_finite() || avail_width < 0.0 {
-        return 1;
-    }
-    let fit = ((avail_width + GAP) / (CARD_SIZE + GAP)).floor();
-    (fit as usize).max(1)
+/// The cards share the width between them.
+pub fn card_width(width: f32, columns: usize) -> f32 {
+    ((width + GAP) / columns as f32 - GAP).max(1.0)
+}
+
+pub fn card_height(size: f32) -> f32 {
+    (size * 1.7 + 54.0).round()
+}
+
+/// Height of one row of the list.
+pub fn row_height(size: f32) -> f32 {
+    (size * 1.7 + 38.0).round()
 }
 
 /// Rows needed for `items` at `columns` per row; zero for an empty list.
 pub fn row_count(items: usize, columns: usize) -> usize {
     items.div_ceil(columns.max(1))
-}
-
-/// Height of one tile: card, then the name area below it.
-pub fn row_height() -> f32 {
-    CARD_SIZE + space::S + NAME_H + space::L
 }
 
 /// The family indexes covered by rows `first_row..last_row` (what `show_rows` reports),
@@ -73,17 +91,20 @@ mod tests {
         for s in ["", "wide", "\u{0}"] {
             assert_eq!(View::parse(s), View::Grid);
         }
-        assert_eq!(View::parse(View::Grid.as_str()), View::Grid);
+        for v in View::ALL {
+            assert_eq!(View::parse(v.as_str()), v);
+        }
     }
 
     #[test]
     fn columns_never_zero_and_fit() {
-        for w in [0.0, 1.0, 100.0, f32::NAN, f32::INFINITY, -5.0] {
-            assert!(columns(w) >= 1, "{w}");
+        for w in [0.0, 1.0, 100.0, f32::NAN, -5.0] {
+            assert_eq!(columns(w, 42.0), 1, "{w}");
         }
-        assert_eq!(columns(136.0), 1);
-        assert_eq!(columns(136.0 * 2.0 + 16.0), 2);
-        assert_eq!(columns(136.0 * 2.0 + 15.0), 1);
+        assert_eq!(columns(210.0 * 3.0 + GAP * 2.0, 42.0), 3);
+        assert_eq!(columns(210.0 * 3.0 + GAP * 2.0 - 1.0, 42.0), 2);
+        assert_eq!(columns(5000.0, 20.0), MOST);
+        assert_eq!(card_width(210.0 * 3.0 + GAP * 2.0, 3), 210.0);
     }
 
     #[test]
