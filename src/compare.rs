@@ -52,7 +52,7 @@ impl FontApp {
         if !typed.is_empty() {
             return typed.replace(['\n', '\r'], " ");
         }
-        let mut scripts = self.reel.kept.iter().filter_map(|k| self.families.iter().find(|f| f.name == k.family)).map(|f| f.faces[0].script);
+        let mut scripts = self.reel.kept.iter().filter_map(|k| self.families.iter().find(|f| f.name == k.family)).map(|f| f.script());
         let first = scripts.next().unwrap_or(0);
         crate::samples::short_sample(if scripts.all(|s| s == first) { first } else { 0 }).to_owned()
     }

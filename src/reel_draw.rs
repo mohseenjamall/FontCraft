@@ -62,7 +62,8 @@ impl FontApp {
         let stops = stops(fam);
         let stop = stops[self.reel.stop_of(fam, &stops)].clone();
         let face = fam.faces[stop.face].clone();
-        let text = self.reel_text(face.script);
+        let script = fam.script();
+        let text = self.reel_text(script);
         let own = self.loader.family(&face)?;
         let has_all = ctx.fonts_mut(|f| f.has_glyphs(&FontId::new(MEASURE, own.clone()), &text));
         let (font, wght) = if has_all { (own, stop.wght) } else { (FontFamily::Proportional, None) };
@@ -70,7 +71,7 @@ impl FontApp {
             self.reel.widths.clear();
             self.reel.measured.clone_from(&self.text);
         }
-        let key = (if has_all { face.key() } else { format!("fallback {}", face.script) }, wght);
+        let key = (if has_all { face.key() } else { format!("fallback {script}") }, wght);
         let width = *self.reel.widths.entry(key).or_insert_with(|| {
             let galley = lay_out(ctx, &text, &font, wght, MEASURE);
             galley.size().x.max(galley.mesh_bounds.width())
@@ -104,7 +105,7 @@ impl FontApp {
                 continue;
             }
             let loading = |app: &Self| {
-                let text = app.reel_text(app.families[visible[k]].faces[0].script);
+                let text = app.reel_text(app.families[visible[k]].script());
                 Sentence { text, font: FontFamily::Proportional, wght: None, px: 46.0, has_all: false }
             };
             let (s, ready) = match self.sentence(&ctx, visible[k], rows, wide) {

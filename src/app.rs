@@ -15,13 +15,11 @@ use crate::scan::{self, Face};
 use crate::theme::{self, color};
 use crate::widgets;
 
-// Slider limits read from FontBase's style.css / app.js (see MECHANICS.md).
-pub(crate) const SIZE_MIN: f32 = 6.0;
-pub(crate) const SIZE_MAX: f32 = 180.0;
+/// Preview size on the cards and rows; the reel has its own.
+pub(crate) const SIZE_MIN: f32 = 20.0;
+pub(crate) const SIZE_MAX: f32 = 80.0;
 pub(crate) const SIZE_STEP: f64 = 2.0;
 const SIZE_DEFAULT: f32 = 42.0;
-/// Grid cards draw the typed preview at this fixed size; the slider only drives the list.
-const CARD_TEXT_SIZE: f32 = 36.0;
 pub(crate) const WATERFALL: [f32; 4] = [72.0, 48.0, 24.0, 14.0];
 
 pub struct Family {
@@ -51,11 +49,16 @@ impl Family {
     }
 
     /// The face shown in the list: closest to Regular (400, upright).
-    fn main_face(&self) -> &Face {
+    pub(crate) fn main_face(&self) -> &Face {
         self.faces
             .iter()
             .min_by_key(|f| (f.italic, (f.weight as i32 - 400).abs()))
             .expect("a family always has a face")
+    }
+
+    /// The script its samples are in.
+    pub(crate) fn script(&self) -> u8 {
+        crate::samples::made_for(self.scripts, self.main_face().script)
     }
 
     /// The distinct font files behind this family, sorted. A .ttc can hold other families too.
@@ -140,6 +143,7 @@ pub struct FontApp {
     pub(crate) view_store: PathBuf,
     /// What pinning a view did, shown for a few seconds with an Undo.
     pub(crate) toast: Option<crate::toast::Toast>,
+    pub(crate) cards: crate::cards::Cards,
     /// Where the fonts and the floating bar are, beside the sidebar and the details.
     pub(crate) stage: egui::Rect,
     pub(crate) reel: crate::reel::Reel,
@@ -239,6 +243,7 @@ impl FontApp {
             home,
             view_store,
             toast: None,
+            cards: Default::default(),
             stage: egui::Rect::ZERO,
             reel: crate::reel::Reel::with_sound(crate::sound::file()),
             selected: None,
@@ -401,7 +406,7 @@ impl FontApp {
 
     /// Scripts the typed preview text needs a font to support (list and reel; the grid draws the text but does not filter by it).
     pub fn text_need(&self) -> u16 {
-        if self.view != grid::View::Grid { crate::samples::scripts_in(&self.text) } else { 0 }
+        crate::samples::scripts_in(&self.text)
     }
 
     /// True once every font is listed and every visible preview has its typeface.
@@ -511,79 +516,23 @@ impl FontApp {
     }
 }
 
-/// Rows that scroll and are only drawn while on screen. The last one can scroll clear of the
-/// floating bar, and the rows fade out behind it.
-fn scroll_rows(ui: &mut egui::Ui, row_h: f32, rows: usize, add: impl FnOnce(&mut egui::Ui, std::ops::Range<usize>)) {
-    const FADE: f32 = 72.0;
-    let step = row_h + ui.spacing().item_spacing.y;
-    let area = egui::ScrollArea::vertical().auto_shrink(false).show_viewport(ui, |ui, view| {
-        ui.set_height(rows as f32 * step + crate::bar::ROOM);
-        let first = ((view.min.y / step).floor().max(0.0) as usize).min(rows);
-        let last = ((view.max.y / step).ceil().max(0.0) as usize).min(rows);
-        let top = ui.max_rect().top() + first as f32 * step;
-        let rect = egui::Rect::from_min_max(egui::pos2(ui.max_rect().left(), top), egui::pos2(ui.max_rect().right(), top + (last - first) as f32 * step));
-        ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
-            ui.skip_ahead_auto_ids(first);
-            add(ui, first..last);
-        });
-    });
-    let rect = area.inner_rect;
-    let (clear, paper) = (color::paper().gamma_multiply(0.0), color::paper());
-    let mut fade = egui::Mesh::default();
-    for (y, tint) in [(rect.bottom() - FADE, clear), (rect.bottom(), paper)] {
-        fade.colored_vertex(egui::pos2(rect.left(), y), tint);
-        fade.colored_vertex(egui::pos2(rect.right(), y), tint);
-    }
-    fade.add_triangle(0, 1, 2);
-    fade.add_triangle(1, 2, 3);
-    ui.painter().add(fade);
-}
-
 /// How to draw a sample: in the face itself, or dimmed in the fallback font when the face lacks a letter.
 pub(crate) struct Drawn {
     pub(crate) font: FontId,
     pub(crate) color: Color32,
-    pub(crate) has_all: bool,
 }
 
 pub(crate) fn pick_font(ctx: &egui::Context, family: egui::FontFamily, sample: &str, size: f32, ink: Color32) -> Drawn {
     let own = FontId::new(size, family);
     if ctx.fonts_mut(|f| f.has_glyphs(&own, sample)) {
-        Drawn { font: own, color: ink, has_all: true }
+        Drawn { font: own, color: ink }
     } else {
-        Drawn { font: FontId::proportional(size), color: color::ink_muted(), has_all: false }
+        Drawn { font: FontId::proportional(size), color: color::ink_muted() }
     }
-}
-
-/// The typed preview text when it has anything to show; whitespace only means the card glyph.
-fn card_preview(text: &str) -> Option<&str> {
-    let trimmed = text.trim();
-    (!trimmed.is_empty()).then_some(trimmed)
 }
 
 fn folder_label(p: &std::path::Path) -> String {
     p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned())
-}
-
-/// A family name laid out to at most two lines inside a card width, cut with an ellipsis when
-/// it would need more.
-fn name_galley(ctx: &egui::Context, name: &str) -> std::sync::Arc<egui::Galley> {
-    let font = FontId::proportional(theme::size::SECONDARY);
-    let layout = |s: String| ctx.fonts_mut(|f| f.layout(s, font.clone(), color::ink_dim(), grid::CARD_SIZE));
-    let galley = layout(name.to_owned());
-    if galley.rows.len() <= 2 {
-        return galley;
-    }
-    let chars: Vec<char> = name.chars().collect();
-    for cut in (0..chars.len()).rev() {
-        let mut s: String = chars[..cut].iter().collect();
-        s.push('…');
-        let short = layout(s);
-        if short.rows.len() <= 2 {
-            return short;
-        }
-    }
-    layout("…".to_owned())
 }
 
 /// Background scans feeding one stream of faces; `pending` counts scans still running.
@@ -773,14 +722,6 @@ impl FontApp {
             });
     }
 
-    /// The menu that adds a family to collections, opened by a right-click (or a long press) on
-    /// the widget that carries `response`. It stays open so several collections can be ticked,
-    /// and closes on Escape or a click outside it, like any other menu.
-    pub(crate) fn collection_menu_on(&mut self, response: &egui::Response, family: &str) {
-        let popup = egui::Popup::context_menu(response).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
-        widgets::menu(popup, |ui| self.collection_menu(ui, family));
-    }
-
     /// Why the list is empty and what to do about it; the first rule that fits wins.
     pub(crate) fn empty_text(&self) -> String {
         if !self.scan_done && self.families.is_empty() {
@@ -836,184 +777,6 @@ impl FontApp {
         });
         self.stage = shown.response.rect;
     }
-
-    fn list(&mut self, ui: &mut egui::Ui, visible: &[usize]) {
-        let row_h = self.size * 1.35 + 34.0;
-        scroll_rows(ui, row_h, visible.len(), |ui, range| {
-            for &i in &visible[range] {
-                self.row(ui, i, row_h);
-            }
-        });
-    }
-
-    fn row(&mut self, ui: &mut egui::Ui, i: usize, row_h: f32) {
-        let fam = &self.families[i];
-        let face = fam.main_face().clone();
-        let selected = self.selected.as_deref() == Some(fam.name.as_str());
-        let (name, styles) = (fam.name.clone(), fam.faces.len());
-        let on = all_active(&self.active, &self.disabled, fam);
-        let family = self.loader.family(&face);
-        let sample = self.sample(&face);
-        let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), row_h), egui::Sense::click());
-        let painter = ui.painter_at(rect);
-        if selected || resp.hovered() {
-            let inner = rect.shrink2(egui::vec2(0.0, 2.0));
-            if selected {
-                painter.rect(inner, theme::radius::CONTROL, color::selected(), egui::Stroke::new(1.0, color::canvas_line()), egui::StrokeKind::Inside);
-            } else {
-                painter.rect_filled(inner, theme::radius::CONTROL, color::canvas_hover());
-            }
-        }
-        let drawn = family.map(|f| pick_font(ui.ctx(), f, &sample, self.size, color::ink()));
-        let lacks = drawn.as_ref().is_some_and(|d| !d.has_all);
-        let mut meta = format!("{name}   ·   {styles} style{}", if styles == 1 { "" } else { "s" });
-        if lacks {
-            meta.push_str("   ·   no glyphs for this text");
-        }
-        painter.text(rect.left_top() + egui::vec2(8.0, 8.0), egui::Align2::LEFT_TOP, meta, FontId::proportional(theme::size::SECONDARY), color::ink_dim());
-        let toggled = Self::quick_switch(
-            ui,
-            resp.id.with("switch"),
-            rect.right_top() + egui::vec2(-theme::space::M, 17.0),
-            on,
-            Self::lock(&self.families[i]),
-        );
-        let pos = rect.left_top() + egui::vec2(8.0, 28.0);
-        match drawn {
-            Some(d) => {
-                painter.text(pos, egui::Align2::LEFT_TOP, sample, d.font, d.color);
-            }
-            None => {
-                painter.text(pos, egui::Align2::LEFT_TOP, sample, FontId::proportional(self.size), color::canvas_line());
-            }
-        }
-        if toggled {
-            self.toggle(&name);
-        } else if resp.clicked() {
-            self.selected = if selected { None } else { Some(name.clone()) };
-            self.selected_face = 0;
-        }
-        self.collection_menu_on(&resp, &name);
-    }
-
-    /// The switch for a family, or "Locked" when the system owns its files. True when the switch was clicked.
-    pub(crate) fn quick_switch(ui: &mut egui::Ui, id: egui::Id, right_center: egui::Pos2, on: bool, lock: Option<&'static str>) -> bool {
-        match lock {
-            Some(reason) => {
-                widgets::locked(ui, id, right_center, reason);
-                false
-            }
-            None => widgets::switch(ui, id, right_center, on).on_hover_text(if on { "Turn off" } else { "Turn on" }).clicked(),
-        }
-    }
-
-    /// The same families as square cards, virtualized by row: only the visible cards are drawn
-    /// and only their fonts load.
-    fn grid(&mut self, ui: &mut egui::Ui, visible: &[usize]) {
-        let columns = grid::columns(ui.available_width());
-        let rows = grid::row_count(visible.len(), columns);
-        scroll_rows(ui, grid::row_height(), rows, |ui, range| {
-            for r in range {
-                let (row_rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), grid::row_height()), egui::Sense::hover());
-                // Leftover width is split evenly on both sides so the grid stays centred as the window changes.
-                let used = columns as f32 * grid::CARD_SIZE + (columns - 1) as f32 * theme::space::L;
-                let margin = ((row_rect.width() - used) / 2.0).max(0.0);
-                for i in grid::visible_range(r, r + 1, columns, visible.len()) {
-                    let x = row_rect.left() + margin + (i % columns) as f32 * (grid::CARD_SIZE + theme::space::L);
-                    let card = egui::Rect::from_min_size(egui::pos2(x, row_rect.top()), egui::vec2(grid::CARD_SIZE, grid::CARD_SIZE));
-                    self.card(ui, visible[i], card);
-                }
-            }
-        });
-    }
-
-    /// One card: the preview text (or the script glyph when the box is empty) in the family's own
-    /// face, its style count, the On dot and the name underneath. A click opens the same details
-    /// as a list row.
-    fn card(&mut self, ui: &mut egui::Ui, i: usize, card: egui::Rect) {
-        let fam = &self.families[i];
-        let face = fam.main_face().clone();
-        let selected = self.selected.as_deref() == Some(fam.name.as_str());
-        let (name, styles) = (fam.name.clone(), fam.faces.len());
-        let on = all_active(&self.active, &self.disabled, fam);
-        let family = self.loader.family(&face);
-        let glyph = crate::samples::card_glyph(face.script);
-        let name_rect = egui::Rect::from_min_size(
-            egui::pos2(card.left(), card.bottom() + theme::space::S),
-            egui::vec2(grid::CARD_SIZE, grid::NAME_H),
-        );
-        let resp = ui.interact(card.union(name_rect), ui.scope_id().with(("grid card", i)), egui::Sense::click());
-        let painter = ui.painter_at(card.union(name_rect));
-        let fill = if selected {
-            color::selected()
-        } else if resp.hovered() {
-            color::canvas_hover()
-        } else {
-            color::card()
-        };
-        painter.rect(card, theme::radius::CARD, fill, egui::Stroke::new(1.0, color::canvas_line()), egui::StrokeKind::Inside);
-        const GLYPH_SIZE: f32 = 44.0;
-        // The switch sits top-right; start the text below its expanded click target.
-        const TEXT_TOP: f32 = 32.0;
-        // Keep the footer line ("2 styles") clear of the wrapped preview.
-        let footer_top = card.bottom() - theme::space::S - theme::size::META - theme::space::XS;
-        let text_rect = egui::Rect::from_min_max(
-            egui::pos2(card.left() + theme::space::S, card.top() + TEXT_TOP),
-            egui::pos2(card.right() - theme::space::S, footer_top),
-        );
-        if let Some(text) = card_preview(&self.text) {
-            let size = CARD_TEXT_SIZE;
-            let (font, color) = match &family {
-                Some(f) => {
-                    let d = pick_font(ui.ctx(), f.clone(), text, size, color::ink());
-                    (d.font, d.color)
-                }
-                None => (FontId::proportional(size), color::canvas_line()),
-            };
-            let galley = ui.painter().layout(text.to_owned(), font, color, text_rect.width());
-            // Cut after the last whole line that fits, so a tall face never shows half a line.
-            let fits = galley.rows.iter().map(|r| r.rect().bottom()).take_while(|b| *b <= text_rect.height() + theme::space::XS).last();
-            let mut clip = text_rect;
-            if let Some(height) = fits {
-                clip.set_height(height);
-            }
-            ui.painter().with_clip_rect(clip).galley(text_rect.left_top(), galley, color);
-        } else {
-            match family.map(|f| pick_font(ui.ctx(), f, glyph, GLYPH_SIZE, color::ink())) {
-                Some(d) => {
-                    painter.text(card.center(), egui::Align2::CENTER_CENTER, glyph, d.font, d.color);
-                }
-                None => {
-                    painter.text(card.center(), egui::Align2::CENTER_CENTER, glyph, FontId::proportional(GLYPH_SIZE), color::canvas_line());
-                }
-            }
-        }
-        painter.text(
-            egui::pos2(card.left() + theme::space::S, card.bottom() - theme::space::S),
-            egui::Align2::LEFT_BOTTOM,
-            format!("{styles} style{}", if styles == 1 { "" } else { "s" }),
-            FontId::proportional(theme::size::META),
-            color::ink_muted(),
-        );
-        let galley = name_galley(ui.ctx(), &name);
-        painter.galley(name_rect.left_top(), galley, color::ink_dim());
-        // Off switches only show on hover or selection, so a page of cards stays calm.
-        let toggled = (on || selected || ui.rect_contains_pointer(card))
-            && Self::quick_switch(
-                ui,
-                resp.id.with("switch"),
-                card.right_top() + egui::vec2(-theme::space::S, theme::space::S + 9.0),
-                on,
-                Self::lock(&self.families[i]),
-            );
-        if toggled {
-            self.toggle(&name);
-        } else if resp.clone().on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-            self.selected = if selected { None } else { Some(name.clone()) };
-            self.selected_face = 0;
-        }
-        self.collection_menu_on(&resp, &name);
-    }
 }
 
 #[cfg(test)]
@@ -1059,6 +822,7 @@ pub(crate) mod tests {
                 home: grid::View::Grid,
                 view_store: PathBuf::new(),
                 toast: None,
+                cards: Default::default(),
                 stage: egui::Rect::ZERO,
                 reel: crate::reel::Reel::new(),
                 selected: None,
@@ -1083,14 +847,6 @@ pub(crate) mod tests {
                 frames: 0,
             }
         }
-    }
-
-    #[test]
-    fn card_preview_ignores_blank_text() {
-        assert_eq!(card_preview(""), None);
-        assert_eq!(card_preview("   \n\t"), None);
-        assert_eq!(card_preview("Hello"), Some("Hello"));
-        assert_eq!(card_preview("  Hello  "), Some("Hello"));
     }
 
     #[test]
@@ -1266,7 +1022,7 @@ pub(crate) mod tests {
         let app = FontApp::for_test(3, faces);
         let visible = app.visible();
         assert_eq!(visible.len(), 50);
-        let cols = grid::columns(grid::CARD_SIZE * 4.0 + theme::space::L * 3.0);
+        let cols = grid::columns(1000.0, 42.0);
         assert_eq!(cols, 4);
         // What `show_rows` reports for three rows starting at row 3: exactly those families.
         let drawn = grid::visible_range(3, 6, cols, visible.len());
@@ -1317,7 +1073,7 @@ pub(crate) mod tests {
         app.set_collection(None);
         app.text = "عبد".into();
         app.set_view(grid::View::Grid);
-        assert_eq!(names(&app).len(), 3); // the grid ignores the preview text
+        assert_eq!(names(&app), ["Ara", "Mix"], "the text narrows the grid too");
     }
 
     #[test]

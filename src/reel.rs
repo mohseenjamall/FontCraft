@@ -82,7 +82,7 @@ pub fn stops(fam: &Family) -> Vec<Stop> {
 }
 
 /// The stop closest to Regular.
-fn regular(stops: &[Stop]) -> usize {
+pub(crate) fn regular(stops: &[Stop]) -> usize {
     (0..stops.len()).min_by_key(|&i| stops[i].weight.abs_diff(400)).unwrap_or(0)
 }
 
@@ -310,7 +310,7 @@ impl FontApp {
         let fam = &self.families[visible[self.reel.index]];
         let (name, count, at) = (fam.name.clone(), visible.len(), self.reel.index + 1);
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, format!("Font reel: {name}, {at} of {count}")));
-        self.collection_menu_on(&resp, &name);
+        self.font_menu(&resp, visible[self.reel.index]);
         if act {
             self.open_reel_details(visible[self.reel.index]);
         } else if self.reel.motion.at_rest() && self.selected.as_ref().is_some_and(|s| *s != name) {

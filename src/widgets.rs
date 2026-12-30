@@ -382,7 +382,7 @@ pub fn section_label(ui: &mut egui::Ui, text: &str) {
 
 /// The normal egui slider with its value in px, plus a ruler under the track.
 pub fn ruler_slider(ui: &mut egui::Ui, value: &mut f32, range: RangeInclusive<f32>, step: f64) -> Response {
-    let response = ui.add(egui::Slider::new(value, range.clone()).step_by(step).suffix(" px"));
+    let response = ui.add(egui::Slider::new(value, range.clone()).step_by(step).fixed_decimals(0).suffix(" px"));
     // The slider and its value box share one response; the track is the slider's own width.
     let track = egui::Rect::from_min_size(
         response.rect.left_top(),
@@ -452,7 +452,7 @@ pub fn switch(ui: &mut egui::Ui, id: egui::Id, right_center: egui::Pos2, on: boo
 /// "Locked" in muted text, right-aligned at `right_center`, with the reason on hover (a font
 /// the system owns has no switch).
 pub fn locked(ui: &mut egui::Ui, id: egui::Id, right_center: egui::Pos2, reason: &str) {
-    let galley = ui.painter().layout_no_wrap("Locked".to_owned(), FontId::proportional(size::META), color::ink_muted());
+    let galley = ui.painter().layout_no_wrap("Needs admin".to_owned(), FontId::proportional(size::META), color::ink_muted());
     let rect = egui::Rect::from_min_size(egui::pos2(right_center.x - galley.size().x, right_center.y - galley.size().y / 2.0), galley.size());
     ui.painter().galley(rect.min, galley, color::ink_muted());
     ui.interact(rect.expand(4.0), id, egui::Sense::hover()).on_hover_text(reason);

@@ -3,6 +3,7 @@ mod activate;
 mod archive;
 mod bar;
 mod bulk;
+mod cards;
 mod charmap;
 // Built on every OS so its file logic is tested on Windows too; only used on macOS and Linux.
 mod activate_unix;

@@ -283,7 +283,10 @@ fn layout_shaped_run(
         }
         ctx.is_first_glyph_in_section = false;
 
-        let as_one_bitmap = if char_count < glyph_range.len() {
+        // Right to left, a mark comes before its letter in the buffer. Placed on its own it would
+        // be reversed away from the letter by `reorder_row_visually`, so they stay together.
+        let marks_apart = run.bidi_level % 2 == 1 && glyph_range.len() > 1;
+        let as_one_bitmap = if char_count < glyph_range.len() || marks_apart {
             emit_cluster_bitmap(fonts, &shaped, glyph_range.clone(), ctx, paragraph)
         } else {
             None

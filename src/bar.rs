@@ -23,19 +23,18 @@ const FIELD_LEAST: f32 = 72.0;
 
 /// What fits in a bar at most `room` wide: whether the pin has its label, and the widths of the
 /// slider and the text field (0 for none), which would like to be `wanted`.
-fn fit(room: f32, wanted: f32, sized: bool, labelled: bool) -> (bool, f32, f32) {
+fn fit(room: f32, wanted: f32, labelled: bool) -> (bool, f32, f32) {
     let rest = |label: bool, slider: f32| {
         let pin = if label { widgets::PIN_WIDE } else { widgets::PIN_NARROW };
         let slider = if slider > 0.0 { slider + VALUE_W + space::M } else { 0.0 };
         2.0 * SIDE + SWITCH_W + pin + 2.0 * space::M + slider
     };
-    let sliders: &[f32] = if sized { &[150.0, 110.0, 70.0, 0.0] } else { &[0.0] };
-    for (label, full) in [(labelled, true), (false, false)] {
-        for &slider in sliders {
-            let left = room - rest(label, slider);
-            if left >= if full { wanted } else { FIELD_MIN } {
-                return (label, slider, left.min(wanted));
-            }
+    // The label goes first, then some of the field, then the slider.
+    let steps = [(labelled, 150.0, wanted), (labelled, 110.0, wanted), (false, 150.0, wanted), (false, 110.0, FIELD_MIN), (false, 70.0, FIELD_MIN), (false, 0.0, FIELD_MIN)];
+    for (label, slider, least) in steps {
+        let left = room - rest(label, slider);
+        if left >= least {
+            return (label, slider, left.min(wanted));
         }
     }
     // With hardly any room there is no text field at all, and the bar is one gap shorter.
@@ -50,8 +49,7 @@ impl FontApp {
         let used = !self.text.is_empty() || ctx.memory(|m| m.has_focus(id));
         // The field opens up while it is in use.
         let wanted = ctx.animate_value_with_time(id.with("width"), if used { 340.0 } else { 244.0 }, if crate::platform::less_motion() { 0.0 } else { 0.18 });
-        let sized = self.view != View::Grid;
-        let (label, slider, field) = fit(stage.width() - 2.0 * space::L, wanted, sized, self.view != self.home);
+        let (label, slider, field) = fit(stage.width() - 2.0 * space::L, wanted, self.view != self.home);
         let area = egui::Area::new(egui::Id::unique("bar"))
             .order(egui::Order::Middle)
             .pivot(egui::Align2::CENTER_BOTTOM)
@@ -97,17 +95,17 @@ mod tests {
 
     #[test]
     fn the_bar_gives_things_up_in_order() {
-        assert_eq!(fit(1000.0, 244.0, true, true), (true, 150.0, 244.0), "all of it");
-        assert_eq!(fit(1000.0, 244.0, false, false), (false, 0.0, 244.0), "the grid has no size");
+        assert_eq!(fit(1000.0, 244.0, true), (true, 150.0, 244.0), "all of it");
         let widths: Vec<f32> = (200..1000).map(|w| w as f32).collect();
         for &w in &widths {
-            let (label, slider, field) = fit(w, 340.0, true, true);
+            let (label, slider, field) = fit(w, 340.0, true);
             let pin = if label { widgets::PIN_WIDE } else { widgets::PIN_NARROW };
             let slider = if slider > 0.0 { slider + VALUE_W + space::M } else { 0.0 };
             let all = 2.0 * SIDE + SWITCH_W + pin + 2.0 * space::M + slider + field;
             assert!(all <= w || field == 0.0, "{all} in {w}");
         }
-        let (label, slider, field) = fit(488.0, 244.0, true, true);
+        assert_eq!(fit(700.0, 244.0, true), (false, 150.0, 244.0), "the label goes before the slider");
+        let (label, slider, field) = fit(488.0, 244.0, true);
         assert!(!label && slider >= 70.0 && field >= FIELD_MIN, "the smallest window keeps every control");
     }
 }

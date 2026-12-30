@@ -29,7 +29,7 @@ pub fn norm(path: &Path) -> PathBuf {
 /// Why this file can't be turned on or off, or `None` when it can.
 pub fn lock_reason(path: &Path) -> Option<&'static str> {
     #[cfg(windows)]
-    return is_system_font(path).then_some("Installed for every user in Windows\\Fonts; FontCraft never changes these");
+    return is_system_font(path).then_some("Installed for everyone on this computer, so FontCraft leaves it alone");
     #[cfg(not(windows))]
     {
         let user_fonts = crate::platform::user_fonts_dir().unwrap_or_default();

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use crate::activate::{link_name, norm};
 
-const SYSTEM_LOCK: &str = "Installed for every user; FontCraft never changes these";
+const SYSTEM_LOCK: &str = "Installed for everyone on this computer, so FontCraft leaves it alone";
 const MAC_LOCK: &str = "macOS manages fonts in ~/Library/Fonts; use Font Book to turn these off";
 const LINK_LOCK: &str = "FontCraft's own link; turn off the original font instead";
 const MAC: bool = cfg!(target_os = "macos");

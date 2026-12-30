@@ -202,7 +202,7 @@ fn sanitize_name(name: &str) -> String {
         .to_string()
 }
 
-const MENU_WIDTH: f32 = 220.0;
+pub(crate) const MENU_WIDTH: f32 = 220.0;
 
 /// UI state for the "My collections" sidebar section.
 #[derive(Default)]
