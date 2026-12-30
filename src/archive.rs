@@ -15,6 +15,7 @@ use std::time::UNIX_EPOCH;
 
 use sha2::{Digest, Sha256};
 
+use crate::notice::{Fix, Notice, file_name};
 use crate::platform;
 use crate::scan;
 
@@ -54,7 +55,7 @@ pub struct Extraction {
     pub already_done: bool,
 }
 
-/// Why an archive can't be listed or extracted, worded so the UI can show it as-is.
+/// Why an archive can't be listed or extracted.
 #[derive(Debug)]
 pub enum Error {
     /// No per-user data folder on this machine.
@@ -69,6 +70,20 @@ pub enum Error {
     PasswordProtected(PathBuf),
     /// An archive limit was hit: see the message.
     LimitExceeded(String),
+}
+
+impl Error {
+    /// What to tell the person about `archive`.
+    pub fn notice(&self, archive: &Path) -> Notice {
+        let name = file_name(archive);
+        let details = Fix::Details(self.to_string());
+        match self {
+            Error::PasswordProtected(_) => Notice::with(format!("{name} has a password, so it was skipped. Unpack it yourself, then add the folder."), Fix::AddFolder),
+            Error::LimitExceeded(_) => Notice::with(format!("{name} is too large to unpack here. Unpack it yourself, then add the folder."), Fix::AddFolder),
+            Error::Damaged(..) => Notice::with(format!("{name} couldn’t be opened. It may be damaged. Try downloading it again."), details),
+            _ => Notice::with(format!("{name} couldn’t be opened."), details),
+        }
+    }
 }
 
 impl fmt::Display for Error {

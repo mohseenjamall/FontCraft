@@ -4,12 +4,13 @@
 //! Only links are ever removed: no font file is ever deleted or moved.
 //! Compiled on every OS so its file logic is tested on Windows too; only making a link needs Unix.
 #![cfg_attr(not(unix), allow(dead_code))]
+use crate::notice::{Notice, file_name};
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 
 use crate::activate::{link_name, norm};
 
-const SYSTEM_LOCK: &str = "Installed for every user; FontCraft never changes these";
+const SYSTEM_LOCK: &str = "Installed for everyone on this computer, so FontCraft leaves it alone";
 const MAC_LOCK: &str = "macOS manages fonts in ~/Library/Fonts; use Font Book to turn these off";
 const LINK_LOCK: &str = "FontCraft's own link; turn off the original font instead";
 const MAC: bool = cfg!(target_os = "macos");
@@ -68,13 +69,13 @@ pub fn read_disabled(conf: &Path) -> HashSet<PathBuf> {
     std::fs::read_to_string(conf).map(|t| parse_reject_conf(&t)).unwrap_or_default().iter().map(|p| norm(p)).collect()
 }
 
-pub fn turn_on_in(links: &str, conf: &Path, paths: &[PathBuf]) -> Result<usize, String> {
+pub fn turn_on_in(links: &str, conf: &Path, paths: &[PathBuf]) -> Result<usize, Notice> {
     let n = turn_on_with(&user_fonts(), Path::new(links), conf, paths)?;
     refresh(Path::new(links), n);
     Ok(n)
 }
 
-pub fn turn_off_in(links: &str, conf: &Path, paths: &[PathBuf]) -> Result<usize, String> {
+pub fn turn_off_in(links: &str, conf: &Path, paths: &[PathBuf]) -> Result<usize, Notice> {
     let n = turn_off_with(&user_fonts(), Path::new(links), conf, paths)?;
     refresh(Path::new(links), n);
     Ok(n)
@@ -85,28 +86,27 @@ fn user_fonts() -> PathBuf {
 }
 
 /// Refuses the whole batch, before anything changes, if the links folder is unknown or a file is locked.
-fn check(user_fonts: &Path, links: &Path, paths: &[PathBuf]) -> Result<(), String> {
+fn check(user_fonts: &Path, links: &Path, paths: &[PathBuf]) -> Result<(), Notice> {
     if !links.is_absolute() {
         return Err("can't find your fonts folder (is HOME set?)".into());
     }
     match paths.iter().find_map(|p| lock_reason_in(p, user_fonts, links).map(|r| (p, r))) {
-        Some((p, reason)) => Err(format!("{}: {reason}", p.display())),
+        Some((p, reason)) => Err(format!("{}: {reason}", p.display()).into()),
         None => Ok(()),
     }
 }
 
 /// Turns files on: a link for each (an existing correct link counts as done), or on Linux the
 /// file's rule removed for a font in the user's fonts folder. Returns how many changed.
-fn turn_on_with(user_fonts: &Path, links: &Path, conf: &Path, paths: &[PathBuf]) -> Result<usize, String> {
+fn turn_on_with(user_fonts: &Path, links: &Path, conf: &Path, paths: &[PathBuf]) -> Result<usize, Notice> {
     check(user_fonts, links, paths)?;
     let (unreject, to_link): (Vec<&PathBuf>, Vec<&PathBuf>) = paths.iter().partition(|p| is_user_font(p, user_fonts, links));
     if let Some(missing) = to_link.iter().find(|p| !p.is_file()) {
-        let name = missing.file_name().map_or_else(|| missing.display().to_string(), |n| n.to_string_lossy().into_owned());
-        return Err(format!("{name} was moved or deleted. Rescan or remove its folder."));
+        return Err(Notice::gone(missing));
     }
     let mut changed = if unreject.is_empty() { 0 } else { edit_conf(conf, |rules| unreject.iter().filter(|p| rules.remove(**p)).count())? };
     if !to_link.is_empty() {
-        std::fs::create_dir_all(links).map_err(|e| format!("can't create {}: {e}", links.display()))?;
+        std::fs::create_dir_all(links).map_err(|e| Notice::failed("Your fonts couldn’t be turned on", &format!("can't create {}", links.display()), &e))?;
     }
     for path in to_link {
         let at = links.join(link_name(path));
@@ -115,9 +115,9 @@ fn turn_on_with(user_fonts: &Path, links: &Path, conf: &Path, paths: &[PathBuf])
         }
         if is_link(&at) {
             // A stale link of ours (its file moved): replace it. Only ever a link, never a file.
-            std::fs::remove_file(&at).map_err(|e| format!("can't replace {}: {e}", at.display()))?;
+            std::fs::remove_file(&at).map_err(|e| Notice::failed(&format!("{} couldn’t be turned on", file_name(path)), &format!("can't replace {}", at.display()), &e))?;
         }
-        make_link(path, &at).map_err(|e| format!("can't turn on {}: {e}", path.display()))?;
+        make_link(path, &at).map_err(|e| Notice::failed(&format!("{} couldn’t be turned on", file_name(path)), &format!("can't turn on {}", path.display()), &e))?;
         changed += 1;
     }
     Ok(changed)
@@ -125,7 +125,7 @@ fn turn_on_with(user_fonts: &Path, links: &Path, conf: &Path, paths: &[PathBuf])
 
 /// Turns files off: removes FontCraft's link (even a dangling one; never the file itself), or on
 /// Linux adds a rule for a font in the user's fonts folder. Returns how many changed.
-fn turn_off_with(user_fonts: &Path, links: &Path, conf: &Path, paths: &[PathBuf]) -> Result<usize, String> {
+fn turn_off_with(user_fonts: &Path, links: &Path, conf: &Path, paths: &[PathBuf]) -> Result<usize, Notice> {
     check(user_fonts, links, paths)?;
     let mut unlink = Vec::new();
     let mut reject = Vec::new();
@@ -137,35 +137,35 @@ fn turn_off_with(user_fonts: &Path, links: &Path, conf: &Path, paths: &[PathBuf]
             check_rule_path(path)?;
             reject.push(path.clone());
         } else {
-            return Err(format!("{}: FontCraft didn't turn this font on, so it can't be turned off here", path.display()));
+            return Err(format!("{}: FontCraft didn't turn this font on, so it can't be turned off here", path.display()).into());
         }
     }
     let rejected = if reject.is_empty() { 0 } else { edit_conf(conf, |rules| reject.into_iter().filter(|p| rules.insert(p.clone())).count())? };
     for link in &unlink {
-        std::fs::remove_file(link).map_err(|e| format!("can't remove the link {}: {e}", link.display()))?;
+        std::fs::remove_file(link).map_err(|e| Notice::failed("Your fonts couldn’t be turned off", &format!("can't remove the link {}", link.display()), &e))?;
     }
     Ok(rejected + unlink.len())
 }
 
 /// A path fontconfig would read back as exactly this file.
-fn check_rule_path(path: &Path) -> Result<(), String> {
+fn check_rule_path(path: &Path) -> Result<(), Notice> {
     let text = path.to_str().ok_or_else(|| format!("{}: its name isn't valid UTF-8, so it can't be turned off", path.display()))?;
     if let Some(c) = text.chars().find(|c| (*c as u32) < 0x20) {
-        return Err(format!("{}: can't be turned off because its path contains a control character (U+{:04X}); rename it first", path.display(), c as u32));
+        return Err(format!("{}: can't be turned off because its path contains a control character (U+{:04X}); rename it first", path.display(), c as u32).into());
     }
     match text.chars().find(|c| GLOB_CHARS.contains(c)) {
-        Some(c) => Err(format!("{}: can't be turned off because its path contains '{c}'; rename it first", path.display())),
+        Some(c) => Err(format!("{}: can't be turned off because its path contains '{c}'; rename it first", path.display()).into()),
         None => Ok(()),
     }
 }
 
 /// Applies `change` to the rules in `conf` and saves them when it changed any; returns that count.
-fn edit_conf(conf: &Path, change: impl FnOnce(&mut BTreeSet<PathBuf>) -> usize) -> Result<usize, String> {
+fn edit_conf(conf: &Path, change: impl FnOnce(&mut BTreeSet<PathBuf>) -> usize) -> Result<usize, Notice> {
     let text = match std::fs::read_to_string(conf) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
         // Never overwrite rules we couldn't read.
-        Err(e) => return Err(format!("can't read {}: {e}", conf.display())),
+        Err(e) => return Err(Notice::failed("The list of fonts you turned off couldn’t be read", &format!("can't read {}", conf.display()), &e)),
     };
     let mut rules = parse_reject_conf(&text);
     let n = change(&mut rules);
@@ -202,9 +202,9 @@ fn refresh(links: &Path, changed: usize) {
 
 /// Saves the rules as FontCraft's fontconfig file: a temp file renamed over it, so a crash never
 /// leaves half a file. Creates its folder.
-fn write_reject_conf(conf: &Path, paths: &BTreeSet<PathBuf>) -> Result<(), String> {
+fn write_reject_conf(conf: &Path, paths: &BTreeSet<PathBuf>) -> Result<(), Notice> {
     let globs: String = paths.iter().map(|p| format!("<glob>{}</glob>\n", escape(&p.to_string_lossy()))).collect();
-    let fail = |e: std::io::Error| format!("can't save the list of fonts you turned off ({}): {e}", conf.display());
+    let fail = |e: std::io::Error| Notice::failed("The list of fonts you turned off couldn’t be saved", &format!("can't save {}", conf.display()), &e);
     if !conf.is_absolute() {
         // A relative path (e.g. from a relative HOME) would write into the current folder.
         return Err(fail(std::io::Error::other("can't find your settings folder (is HOME set?)")));
@@ -261,10 +261,10 @@ mod tests {
             std::fs::write(&f, b"font").unwrap();
             f
         }
-        fn on(&self, paths: &[PathBuf]) -> Result<usize, String> {
+        fn on(&self, paths: &[PathBuf]) -> Result<usize, Notice> {
             turn_on_with(&self.fonts(), &self.links(), &self.conf(), paths)
         }
-        fn off(&self, paths: &[PathBuf]) -> Result<usize, String> {
+        fn off(&self, paths: &[PathBuf]) -> Result<usize, Notice> {
             turn_off_with(&self.fonts(), &self.links(), &self.conf(), paths)
         }
         #[cfg(unix)]
@@ -371,7 +371,7 @@ mod tests {
     fn turn_off_refuses_control_characters() {
         let t = Tmp::new("ctrl");
         let e = t.off(&[t.fonts().join("ab.ttf")]).unwrap_err();
-        assert!(e.contains("control character"), "{e}");
+        assert!(e.contains("control character"), "{e:?}");
         assert!(!t.conf().exists(), "conf untouched");
     }
 
@@ -383,7 +383,7 @@ mod tests {
         write_reject_conf(&t.conf(), &other).unwrap();
         let before = std::fs::read(t.conf()).unwrap();
         let e = t.off(&[t.fonts().join("a[1].ttf")]).unwrap_err();
-        assert!(e.contains('['), "{e}");
+        assert!(e.contains('['), "{e:?}");
         assert_eq!(std::fs::read(t.conf()).unwrap(), before, "conf untouched");
     }
 

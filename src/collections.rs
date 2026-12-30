@@ -17,6 +17,9 @@ impl Collection {
     pub const ALL: [Collection; 5] =
         [Collection::TurnedOn, Collection::Arabic, Collection::English, Collection::Variable, Collection::ManyWeights];
 
+    /// The filters in the header.
+    pub const CHIPS: [Collection; 4] = [Collection::Arabic, Collection::English, Collection::Variable, Collection::ManyWeights];
+
     pub fn label(self) -> &'static str {
         match self {
             Collection::TurnedOn => "Turned on",
@@ -84,6 +87,7 @@ mod tests {
                 script: 0,
                 scripts,
                 variable: variable && i == 0,
+                wght: None,
                 source: 0,
             })
             .collect();

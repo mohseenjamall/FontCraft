@@ -19,7 +19,7 @@ pub const SCRIPTS: [(char, &str); 16] = [
     ('Ⴀ', "მინას ვჭამ და არა მტკივა"),
 ];
 
-/// One glyph per script in [`SCRIPTS`] order, for the grid cards: "Aa" for Latin, a single
+/// One glyph per script in [`SCRIPTS`] order, for small samples: "Aa" for Latin, a single
 /// fitting letter elsewhere (the Arabic card uses ain rather than the test letter).
 const GLYPHS: [&str; 16] = ["Aa", "我", "私", "अ", "ع", "и", "ξ", "ក", "ກ", "ข", "அ", "က", "অ", "א", "Ա", "Ⴀ"];
 
@@ -49,7 +49,7 @@ pub fn script_mask(has: impl Fn(char) -> bool) -> u16 {
 }
 
 /// Index into [`SCRIPTS`] of the script a letter belongs to, by Unicode block.
-fn script_index(c: char) -> Option<usize> {
+pub fn script_index(c: char) -> Option<usize> {
     Some(match c as u32 {
         _ if c.is_ascii_alphabetic() => 0,
         0x00C0..=0x024F | 0x1E00..=0x1EFF => 0,
@@ -70,6 +70,47 @@ fn script_index(c: char) -> Option<usize> {
         0x4E00..=0x9FFF => 1,
         _ => return None,
     })
+}
+
+/// The default sentence when it is drawn very large: short enough to fill a window in one line.
+pub fn short_sample(script: u8) -> &'static str {
+    match script {
+        0 => "The quick brown fox",
+        4 => "أهلاً بالخط العربي",
+        s => SCRIPTS.get(s as usize).unwrap_or(&SCRIPTS[0]).1,
+    }
+}
+
+/// What a grid card shows while nothing is typed: a few letters that fill it.
+pub fn card_sample(script: u8) -> &'static str {
+    match script {
+        0 => "Quick fox",
+        4 => "أهلاً بالخط",
+        s => card_glyph(s),
+    }
+}
+
+/// What a list row shows while nothing is typed.
+pub fn long_sample(script: u8) -> &'static str {
+    match script {
+        4 => "أهلاً بالخط العربي في كل مكان",
+        s => SCRIPTS.get(s as usize).unwrap_or(&SCRIPTS[0]).1,
+    }
+}
+
+/// The script a font is made for, given all it has. An Arabic font nearly always has Latin
+/// letters too; one that also has Greek or Cyrillic is a general font that happens to have Arabic.
+pub fn made_for(scripts: u16, first: u8) -> u8 {
+    const GENERAL: u16 = 1 << 5 | 1 << 6;
+    if scripts & ARABIC != 0 && scripts & GENERAL == 0 { 4 } else { first }
+}
+
+/// What a script is called beside a font's name.
+pub fn script_label(script: u8) -> &'static str {
+    match script {
+        0 => "Latin",
+        s => NAMES.get(s as usize).copied().unwrap_or("Latin"),
+    }
 }
 
 /// The scripts of the letters in `text`. Digits, spaces, punctuation and symbols add nothing.
@@ -115,6 +156,13 @@ mod tests {
         assert_eq!(script_names(LATIN | ARABIC), "English and Arabic"); // names follow bit order
         assert_eq!(script_names(LATIN | ARABIC | 1 << 13), "English, Arabic and Hebrew");
         assert_eq!(script_names(0), "");
+    }
+
+    #[test]
+    fn arabic_fonts_with_latin_letters_are_arabic() {
+        assert_eq!(made_for(LATIN | ARABIC, 0), 4, "Cairo");
+        assert_eq!(made_for(LATIN | ARABIC | 1 << 5 | 1 << 6, 0), 0, "Arial");
+        assert_eq!(made_for(LATIN, 0), 0);
     }
 
     #[test]

@@ -1,3 +1,11 @@
+## 1.6.0
+- A new look: search and filters above your fonts, preview text and size in a bar below them
+- Reel, a third view: one font at a time, set large. Scroll to spin, keep up to 4 and compare them
+- Pick the view FontCraft opens in: Grid, List or Reel
+- Move the pointer across a card to see the font's other weights
+- The sidebar folds away, and each collection and folder has one switch for all its fonts, with Undo
+- Arabic vowel marks sit on the right letters, and words keep the space between them
+
 ## 1.5.0
 - Closing the window now keeps FontCraft by the clock; Quit it there, or let it start with Windows
 - Add .zip, .rar and .7z files: the fonts inside are unpacked for you

@@ -10,12 +10,12 @@ use crate::app::{Family, FontApp, group};
 /// The built-in source for font files added one by one.
 pub const LABEL: &str = "Added files";
 /// Shown when a picked or dropped path is neither a font file nor an archive.
-pub const NON_FONT_NOTICE: &str = "Only .ttf, .otf, .ttc and .otc files and .zip, .rar and .7z archives can be added";
+pub const NON_FONT_NOTICE: &str = "That file can’t be added. FontCraft takes .ttf, .otf, .ttc and .otc fonts, and .zip, .rar and .7z archives.";
 
 /// What one background archive extraction delivers back to the window.
 pub(crate) enum ArchiveImport {
     Done(PathBuf, Vec<PathBuf>),
-    Failed(PathBuf, String),
+    Failed(crate::notice::Notice),
 }
 
 pub(crate) type ArchiveChannel = (Sender<ArchiveImport>, Receiver<ArchiveImport>);
@@ -48,15 +48,14 @@ mod tests {
 
         let (tx, rx) = channel();
         tx.send(ArchiveImport::Failed(
-            PathBuf::from("locked.zip"),
-            "is password-protected and was skipped".into(),
+            crate::archive::Error::PasswordProtected(PathBuf::from("locked.zip")).notice(Path::new("/a/locked.zip")),
         ))
         .unwrap();
         app.archive_import = Some((tx, rx));
         app.receive_archives();
         assert!(app
             .notice
-            .is_some_and(|n| n.contains("locked.zip") && n.contains("password-protected")));
+            .is_some_and(|n| n.text.starts_with("locked.zip has a password")));
     }
 }
 
@@ -83,7 +82,7 @@ impl FontApp {
                 new.push(path);
             }
         }
-        self.notice = rejected.then(|| NON_FONT_NOTICE.to_owned());
+        self.notice = rejected.then(|| NON_FONT_NOTICE.into());
         if !new.is_empty() {
             self.added_files.extend(new.iter().cloned());
             crate::store::write_files(&self.added_store, &self.added_files);
@@ -111,7 +110,7 @@ impl FontApp {
             std::thread::spawn(move || {
                 let item = match crate::archive::extract_fonts(&archive) {
                     Ok(extracted) => ArchiveImport::Done(archive, extracted.fonts),
-                    Err(e) => ArchiveImport::Failed(archive, e.to_string()),
+                    Err(e) => ArchiveImport::Failed(e.notice(&archive)),
                 };
                 let _ = tx.send(item);
             });
@@ -127,7 +126,7 @@ impl FontApp {
             match item {
                 ArchiveImport::Done(archive, fonts) => {
                     if fonts.is_empty() {
-                        self.notice = Some(format!("No fonts found in {}", archive.display()));
+                        self.notice = Some(format!("No fonts found in {}", crate::notice::file_name(&archive)).into());
                     }
                     for font in fonts {
                         let duplicate = self
@@ -140,9 +139,7 @@ impl FontApp {
                         }
                     }
                 }
-                ArchiveImport::Failed(archive, message) => {
-                    self.notice = Some(format!("{} couldn't be extracted: {message}", archive.display()));
-                }
+                ArchiveImport::Failed(notice) => self.notice = Some(notice),
             }
         }
         if new.is_empty() {
@@ -222,7 +219,7 @@ impl FontApp {
         }
         if self.selected.as_ref().is_some_and(|name| !self.families.iter().any(|f| &f.name == name)) {
             self.selected = None;
-            self.selected_face = 0;
+            self.style = None;
         }
     }
 

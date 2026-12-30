@@ -45,12 +45,60 @@ impl Palette {
         accent: hex(0x8C, 0xA0, 0xFF),
         danger: hex(0xF0, 0x78, 0x6C),
     };
+    /// The reel on ink, the header's colour, in either theme.
+    pub const INK: Self = Self {
+        paper: hex(0x10, 0x12, 0x16),
+        card: hex(0x10, 0x12, 0x16),
+        canvas_hover: hex(0x1F, 0x23, 0x30),
+        ..Self::DARK
+    };
+    /// The reel on cobalt, in either theme: white is the accent.
+    pub const COBALT: Self = Self {
+        paper: hex(0x1A, 0x4A, 0xC4),
+        card: hex(0x1A, 0x4A, 0xC4),
+        selected: hex(0x24, 0x57, 0xD6),
+        canvas_hover: hex(0x24, 0x57, 0xD6),
+        canvas_line: hex(0x5F, 0x80, 0xDD),
+        ink: hex(0xFF, 0xFF, 0xFF),
+        ink_dim: hex(0xDB, 0xE3, 0xFB),
+        ink_muted: hex(0xDB, 0xE3, 0xFB),
+        accent: hex(0xFF, 0xFF, 0xFF),
+        danger: hex(0xFF, 0xD9, 0xD5),
+    };
+
+    /// The floating bar, menus and dialogs, dark in either theme.
+    pub const CHROME: Self = Self {
+        paper: hex(0x15, 0x17, 0x1B),
+        card: hex(0x1F, 0x23, 0x30),
+        selected: hex(0x2A, 0x30, 0x42),
+        canvas_hover: hex(0x2A, 0x30, 0x42),
+        ink_muted: hex(0xA3, 0xA8, 0xB1),
+        ..Self::DARK
+    };
+
+    /// Part of the way from this palette to `to`.
+    pub fn toward(&self, to: &Self, t: f32) -> Self {
+        let mix = |a: Color32, b: Color32| a.lerp_to_gamma(b, t);
+        Self {
+            paper: mix(self.paper, to.paper),
+            card: mix(self.card, to.card),
+            selected: mix(self.selected, to.selected),
+            canvas_hover: mix(self.canvas_hover, to.canvas_hover),
+            canvas_line: mix(self.canvas_line, to.canvas_line),
+            ink: mix(self.ink, to.ink),
+            ink_dim: mix(self.ink_dim, to.ink_dim),
+            ink_muted: mix(self.ink_muted, to.ink_muted),
+            accent: mix(self.accent, to.accent),
+            danger: mix(self.danger, to.danger),
+        }
+    }
 }
 
 /// Set from the OS theme once per frame; read by the colour accessors.
 static DARK_THEME: AtomicBool = AtomicBool::new(false);
 
 pub mod color {
+    use std::cell::Cell;
     use std::sync::atomic::Ordering;
 
     use super::{Color32, DARK_THEME, Palette, hex};
@@ -60,6 +108,8 @@ pub mod color {
     pub const CHROME_RAISED: Color32 = hex(0x1F, 0x23, 0x30);
     pub const CHROME_HOVER: Color32 = hex(0x1A, 0x1D, 0x23);
     pub const CHROME_LINE: Color32 = hex(0x2A, 0x2D, 0x33);
+    /// Around the menus and dialogs that float over the fonts.
+    pub const POPUP_LINE: Color32 = hex(0x3A, 0x3F, 0x4A);
     pub const CHROME_TEXT: Color32 = hex(0xE8, 0xEA, 0xEE);
     pub const CHROME_TEXT_DIM: Color32 = hex(0xA3, 0xA8, 0xB1);
     pub const CHROME_TEXT_MUTED: Color32 = hex(0x7B, 0x81, 0x8B);
@@ -72,8 +122,22 @@ pub mod color {
     #[allow(dead_code)] // part of the token set; no success state in the UI yet
     pub const SUCCESS: Color32 = hex(0x2F, 0x7D, 0x4F);
 
-    fn palette() -> &'static Palette {
-        if DARK_THEME.load(Ordering::Relaxed) { &Palette::DARK } else { &Palette::LIGHT }
+    thread_local! {
+        /// The palette in use inside [`on`].
+        static STAGE: Cell<Option<Palette>> = const { Cell::new(None) };
+    }
+
+    /// The palette of the current theme, or the one given to [`on`].
+    pub fn palette() -> Palette {
+        STAGE.get().unwrap_or(if DARK_THEME.load(Ordering::Relaxed) { Palette::DARK } else { Palette::LIGHT })
+    }
+
+    /// Draws `add` with these working-surface colours instead of the theme's.
+    pub fn on<R>(palette: Palette, add: impl FnOnce() -> R) -> R {
+        let was = STAGE.replace(Some(palette));
+        let result = add();
+        STAGE.set(was);
+        result
     }
 
     pub fn paper() -> Color32 { palette().paper }
@@ -89,7 +153,9 @@ pub mod color {
 
     /// The switch's on fill when hovered: today's cobalt hover in light, the accent in dark.
     pub fn accent_hover() -> Color32 {
-        if DARK_THEME.load(Ordering::Relaxed) { Palette::DARK.accent } else { COBALT_HOVER }
+        if let Some(stage) = STAGE.get() {
+            stage.accent
+        } else if DARK_THEME.load(Ordering::Relaxed) { Palette::DARK.accent } else { COBALT_HOVER }
     }
 }
 
@@ -98,8 +164,9 @@ pub mod space {
     pub const S: f32 = 8.0;
     pub const M: f32 = 12.0;
     pub const L: f32 = 16.0;
-    pub const XL: f32 = 24.0;
     #[allow(dead_code)] // top of the spacing scale
+    pub const XL: f32 = 24.0;
+    #[allow(dead_code)]
     pub const XXL: f32 = 32.0;
 }
 
@@ -107,6 +174,8 @@ pub mod space {
 pub mod radius {
     pub const CONTROL: f32 = 8.0;
     pub const CARD: f32 = 12.0;
+    /// Dialogs and the floating bar.
+    pub const DIALOG: f32 = 16.0;
 }
 
 pub mod size {
@@ -118,7 +187,6 @@ pub mod size {
     pub const DETAIL: f32 = 20.0;
 }
 
-pub const HEADER_HEIGHT: f32 = 52.0;
 pub const ROW_HEIGHT: f32 = 32.0;
 
 #[cfg(test)] // only the contrast test measures colours
@@ -304,9 +372,20 @@ mod tests {
         assert_eq!(color::accent(), Palette::LIGHT.accent);
         DARK_THEME.store(was, Ordering::SeqCst);
     }
+    #[test] fn a_stage_replaces_the_colours_only_inside_it() {
+        let outside = color::palette();
+        color::on(Palette::COBALT, || {
+            assert_eq!((color::card(), color::accent_hover()), (Palette::COBALT.card, Color32::WHITE));
+            color::on(Palette::INK, || assert_eq!(color::card(), Palette::INK.card));
+            assert_eq!(color::palette(), Palette::COBALT);
+        });
+        assert_eq!(color::palette(), outside);
+        assert_eq!(Palette::LIGHT.toward(&Palette::INK, 1.0), Palette::INK);
+        assert_eq!(Palette::LIGHT.toward(&Palette::INK, 0.0), Palette::LIGHT);
+    }
     #[test] fn text_roles_reach_4_5_on_their_surface() {
         use color::*;
-        for p in [Palette::LIGHT, Palette::DARK] {
+        for p in [Palette::LIGHT, Palette::DARK, Palette::INK, Palette::COBALT, Palette::CHROME] {
             for (fg, bg) in [(p.ink, p.paper), (p.ink_dim, p.paper), (p.ink_muted, p.paper),
                 (p.ink_muted, p.card), (p.accent, p.paper), (p.accent, p.selected),
                 (p.ink, p.selected), (p.danger, p.card)] {
@@ -349,13 +428,15 @@ mod tests {
     }
     #[test] fn arabic_still_reaches_a_fallback_font() {
         // only meaningful where the OS has an Arabic font to borrow
-        if !cfg!(windows) { return; }
+        if crate::platform::fallback_fonts().is_empty() { return; }
         let ctx = egui::Context::default();
         apply(&ctx);
         crate::fonts::add_system_fallback(&ctx);
         let mut out = ctx.run_pass(Default::default(), |_| {}); // fonts take effect on the next frame
         out.textures_delta.clear();
-        let ok = ctx.fonts_mut(|f| f.has_glyphs(&egui::FontId::proportional(13.0), "مرحبا"));
-        assert!(ok);
+        // Titles and file paths can be Arabic too.
+        for family in [egui::FontFamily::Proportional, medium(), mono()] {
+            assert!(ctx.fonts_mut(|f| f.has_glyphs(&egui::FontId::new(13.0, family.clone()), "مرحبا")), "{family}");
+        }
     }
 }

@@ -21,3 +21,9 @@ resulting package:
 
 The remaining UnRAR license terms are in the unrar-sys crate's
 vendor/unrar/license.txt (copyright Alexander L. Roshal).
+
+## Cairo (test file only)
+
+`assets/test/cairo-marks.ttf` holds only the letters of "أهلاً" from Cairo and is used by one test. It is not part of the
+program. Copyright 2009 The Cairo Project Authors (https://github.com/Gue3bara/Cairo), SIL Open Font
+License 1.1: https://openfontlicense.org

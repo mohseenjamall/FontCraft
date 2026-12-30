@@ -1,24 +1,44 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 mod activate;
 mod archive;
+mod bar;
+mod ask;
+mod blank;
+mod bulk;
+mod cards;
 mod charmap;
 // Built on every OS so its file logic is tested on Windows too; only used on macOS and Linux.
 mod activate_unix;
 mod added;
 mod app;
 mod collections;
+mod compare;
+mod default_view;
+mod details;
 mod disabled;
+mod fold;
 mod fonts;
 mod fontbase_import;
 mod my_collections;
+mod news;
+mod notice;
 mod grid;
+mod groups;
+mod header;
+mod keep;
 mod platform;
+mod reel;
+mod reel_draw;
+mod reel_motion;
 mod samples;
 mod scan;
 mod sidebar;
+mod sound;
 mod store;
 mod support;
+mod thanks;
 mod theme;
+mod toast;
 #[cfg(windows)]
 mod tray;
 mod update;
@@ -50,7 +70,15 @@ struct Runner {
     _tray: Option<tray_icon::TrayIcon>,
 }
 
+/// Side of egui's glyph picture. It takes the largest the graphics card allows (often 16384), and
+/// a few hundred large sentences in the reel would then fill hundreds of megabytes.
+const GLYPHS_SIDE: usize = 4096;
+
 impl eframe::App for Runner {
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, input: &mut egui::RawInput) {
+        input.max_texture_side = input.max_texture_side.map(|side| side.min(GLYPHS_SIDE));
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.app.ui(ui, frame);
         #[cfg(windows)]
@@ -131,7 +159,7 @@ fn main() -> eframe::Result {
     let text = arg("--text");
     // Starts with one collection chosen (turnedon, arabic, english, variable, weights, or one of your own), for screenshots.
     let collection = arg("--collection");
-    // Starts in the grid, "grid", or the default list (used with --screenshot to check the cards).
+    // Starts in this view: grid, list or reel (used with --screenshot).
     let view = arg("--view");
     // Forces "light" or "dark" for screenshots; without it the system decides.
     let theme = arg("--theme").and_then(|v| match v.as_str() {
@@ -204,7 +232,8 @@ fn main() -> eframe::Result {
             }
             if let Some(name) = &collection {
                 match collections::Collection::parse(name) {
-                    Some(c) => app.set_collection(Some(c)),
+                    Some(collections::Collection::TurnedOn) => app.set_collection(Some(collections::Collection::TurnedOn)),
+                    chip @ Some(_) => app.chip = chip,
                     // Not a built-in one: one of the person's own, by name.
                     None => app.set_my(app.mine.groups.iter().position(|g| &g.name == name)),
                 }
