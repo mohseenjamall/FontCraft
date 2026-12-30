@@ -72,6 +72,15 @@ fn script_index(c: char) -> Option<usize> {
     })
 }
 
+/// The default sentence when it is drawn very large: short enough to fill a window in one line.
+pub fn short_sample(script: u8) -> &'static str {
+    match script {
+        0 => "The quick brown fox",
+        4 => "أهلاً بالخط العربي",
+        s => SCRIPTS.get(s as usize).unwrap_or(&SCRIPTS[0]).1,
+    }
+}
+
 /// The scripts of the letters in `text`. Digits, spaces, punctuation and symbols add nothing.
 pub fn scripts_in(text: &str) -> u16 {
     text.chars().filter(|c| c.is_alphabetic()).filter_map(script_index).fold(0, |mask, i| mask | 1 << i)

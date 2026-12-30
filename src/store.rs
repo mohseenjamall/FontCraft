@@ -93,23 +93,13 @@ pub fn read_view(path: &Path) -> View {
 }
 
 /// Writes `v` to `path`, creating its folder when needed.
-pub fn write_view(path: &Path, v: View) {
-    let saved = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::write(path, v.as_str()));
-    if let Err(e) = saved {
-        eprintln!("could not remember the view in {}: {e}", path.display());
-    }
+pub fn write_view(path: &Path, v: View) -> std::io::Result<()> {
+    path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::write(path, v.as_str()))
 }
 
-/// The view saved from last run, or the grid when there is none.
-pub fn load_view() -> View {
-    crate::platform::app_data_dir().map_or(View::Grid, |d| read_view(&d.join("view.txt")))
-}
-
-/// Remembers the view for the next run.
-pub fn save_view(v: View) {
-    if let Some(d) = crate::platform::app_data_dir() {
-        write_view(&d.join("view.txt"), v);
-    }
+/// Where the default view is saved; empty when there is no settings folder.
+pub fn view_file() -> PathBuf {
+    crate::platform::app_data_dir().map(|d| d.join("view.txt")).unwrap_or_default()
 }
 
 /// The version last seen, as saved at `path`; `None` when there is no file or it is empty.
@@ -182,9 +172,9 @@ mod tests {
         let path = dir.join("view.txt");
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(read_view(&path), View::Grid, "a missing file is the grid");
-        write_view(&path, View::Grid);
+        write_view(&path, View::Grid).unwrap();
         assert_eq!(read_view(&path), View::Grid);
-        write_view(&path, View::List);
+        write_view(&path, View::List).unwrap();
         assert_eq!(read_view(&path), View::List);
         std::fs::write(&path, "\u{0}garbage\n").unwrap();
         assert_eq!(read_view(&path), View::Grid, "an unknown value is the grid");

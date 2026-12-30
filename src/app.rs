@@ -133,6 +133,12 @@ pub struct FontApp {
     pub(crate) my_ui: crate::my_collections::MyCollectionsUi,
     /// Whether the families show as a list or as a grid of cards.
     pub(crate) view: grid::View,
+    /// The view FontCraft opens in, and the file it is saved in (empty in tests).
+    pub(crate) home: grid::View,
+    pub(crate) view_store: PathBuf,
+    /// What pinning a view did, shown for a few seconds with an Undo.
+    pub(crate) toast: Option<crate::default_view::Toast>,
+    pub(crate) reel: crate::reel::Reel,
     pub(crate) selected: Option<String>,
     pub(crate) selected_face: usize,
     /// Files on for this user through the registry (installed, FontCraft or FontBase), `norm` keys.
@@ -174,6 +180,8 @@ pub struct FontApp {
 
 impl FontApp {
     pub fn new(ctx: &egui::Context) -> Self {
+        let view_store = crate::store::view_file();
+        let home = crate::store::read_view(&view_store);
         crate::theme::apply(ctx);
         crate::fonts::add_system_fallback(ctx);
         let mut sources = scan::system_folders();
@@ -224,7 +232,11 @@ impl FontApp {
             counts: [0; 5],
             my_counts: Vec::new(),
             my_ui: crate::my_collections::MyCollectionsUi::default(),
-            view: crate::store::load_view(),
+            view: home,
+            home,
+            view_store,
+            toast: None,
+            reel: crate::reel::Reel::new(),
             selected: None,
             selected_face: 0,
             active: activate::read_active(&activate::key()),
@@ -381,8 +393,11 @@ impl FontApp {
         self.text = text;
     }
 
-    /// Shows the families as a list or as a grid of cards.
+    /// Shows the families as a list, as a grid of cards or on the reel.
     pub fn set_view(&mut self, v: grid::View) {
+        if v == grid::View::Reel && self.view != v {
+            self.reel.open_at(self.selected.as_deref());
+        }
         self.view = v;
     }
 
@@ -440,9 +455,9 @@ impl FontApp {
             .collect();
     }
 
-    /// Scripts the typed preview text needs a font to support (list view only; the grid draws the text but does not filter by it).
+    /// Scripts the typed preview text needs a font to support (list and reel; the grid draws the text but does not filter by it).
     pub fn text_need(&self) -> u16 {
-        if self.view == grid::View::List { crate::samples::scripts_in(&self.text) } else { 0 }
+        if self.view != grid::View::Grid { crate::samples::scripts_in(&self.text) } else { 0 }
     }
 
     /// True once every font is listed and every visible preview has its typeface.
@@ -540,7 +555,7 @@ impl FontApp {
         self.set_source(Some(index));
     }
 
-    fn visible(&self) -> Vec<usize> {
+    pub(crate) fn visible(&self) -> Vec<usize> {
         let needle = self.search.to_lowercase();
         let need = self.text_need();
         (0..self.families.len())
@@ -696,6 +711,7 @@ impl eframe::App for FontApp {
         self.fontbase_dialog(&ctx);
         self.whats_new_banner(ui);
         self.list(ui);
+        self.view_toast(&ctx);
     }
 }
 
@@ -792,7 +808,7 @@ impl FontApp {
 
     /// Above the list or grid: how many families are shown and on, and buttons that turn all
     /// of the shown ones on or off. Big runs ask once first.
-    fn bulk_bar(&mut self, ui: &mut egui::Ui, shown: &[usize]) {
+    pub(crate) fn bulk_bar(&mut self, ui: &mut egui::Ui, shown: &[usize]) {
         self.drop_stale_bulk(shown);
         let [to_on, to_off, locked] = self.bulk_counts(shown);
         let on_now = shown.len() - to_on - locked;
@@ -848,14 +864,14 @@ impl FontApp {
     /// The menu that adds a family to collections, opened by a right-click (or a long press) on
     /// the widget that carries `response`. It stays open so several collections can be ticked,
     /// and closes on Escape or a click outside it, like any other menu.
-    fn collection_menu_on(&mut self, response: &egui::Response, family: &str) {
+    pub(crate) fn collection_menu_on(&mut self, response: &egui::Response, family: &str) {
         egui::Popup::context_menu(response)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| self.collection_menu(ui, family));
     }
 
     /// While the preview text filters the list: says so, and offers to show everything again.
-    fn filter_notice(&mut self, ui: &mut egui::Ui, need: u16) {
+    pub(crate) fn filter_notice(&mut self, ui: &mut egui::Ui, need: u16) {
         ui.horizontal(|ui| {
             let names = crate::samples::script_names(need);
             ui.label(RichText::new(format!("Showing fonts that support {names}")).size(theme::size::SECONDARY).color(color::ink_dim()));
@@ -867,7 +883,7 @@ impl FontApp {
     }
 
     /// Why the list is empty and what to do about it; the first rule that fits wins.
-    fn empty_text(&self) -> String {
+    pub(crate) fn empty_text(&self) -> String {
         if !self.scan_done && self.families.is_empty() {
             return "Scanning your fonts…".into();
         }
@@ -890,6 +906,11 @@ impl FontApp {
         }
     }
 
+    /// A window over the app has the person's attention.
+    pub(crate) fn dialog_open(&self) -> bool {
+        self.support_qr.is_some() || self.fontbase_offer.is_some()
+    }
+
     pub fn open_support(&mut self, ctx: &egui::Context) {
         self.support_error = None;
         self.support_qr = Some(crate::support::load_qr(ctx));
@@ -899,6 +920,9 @@ impl FontApp {
     fn list(&mut self, ui: &mut egui::Ui) {
         if self.view == grid::View::Grid {
             return self.grid(ui);
+        }
+        if self.view == grid::View::Reel {
+            return self.reel(ui);
         }
         let visible = self.visible();
         let row_h = self.size * 1.35 + 34.0;
@@ -976,7 +1000,7 @@ impl FontApp {
     }
 
     /// The switch for a family, or "Locked" when the system owns its files. True when the switch was clicked.
-    fn quick_switch(ui: &mut egui::Ui, id: egui::Id, right_center: egui::Pos2, on: bool, lock: Option<&'static str>) -> bool {
+    pub(crate) fn quick_switch(ui: &mut egui::Ui, id: egui::Id, right_center: egui::Pos2, on: bool, lock: Option<&'static str>) -> bool {
         match lock {
             Some(reason) => {
                 widgets::locked(ui, id, right_center, reason);
@@ -1123,7 +1147,7 @@ pub(crate) mod tests {
     use super::*;
 
     fn face(family: &str, style: &str, weight: u16, italic: bool) -> Face {
-        Face { path: PathBuf::from(format!("{family}{style}.ttf")), index: 0, family: family.into(), style: style.into(), weight, italic, script: 0, scripts: crate::samples::LATIN, variable: false, source: 0 }
+        Face { path: PathBuf::from(format!("{family}{style}.ttf")), index: 0, family: family.into(), style: style.into(), weight, italic, script: 0, scripts: crate::samples::LATIN, variable: false, wght: None, source: 0 }
     }
 
     fn sourced(path: &std::path::Path, family: &str, source: usize) -> Face {
@@ -1157,6 +1181,10 @@ pub(crate) mod tests {
                 my_counts: Vec::new(),
                 my_ui: crate::my_collections::MyCollectionsUi::default(),
                 view: grid::View::List,
+                home: grid::View::Grid,
+                view_store: PathBuf::new(),
+                toast: None,
+                reel: crate::reel::Reel::new(),
                 selected: None,
                 selected_face: 0,
                 active: HashSet::new(),
@@ -1540,6 +1568,7 @@ pub(crate) mod tests {
             script: 0,
             scripts: 0,
             variable: false,
+            wght: None,
             source,
         };
         let mut app = FontApp::for_test(1, vec![face("loose.ttf", 0), face("folder/twin.ttf", 1)]);

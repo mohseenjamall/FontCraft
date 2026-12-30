@@ -99,7 +99,7 @@ impl FontApp {
                 ui.separator();
                 let mut tab = self.charmap_tab;
                 ui.horizontal(|ui| {
-                    if let Some(t) = widgets::segmented(ui, &["Styles", "Characters"], tab) {
+                    if let Some(t) = widgets::segmented(ui, &["Styles", "Characters"], tab, None) {
                         tab = t;
                     }
                 });

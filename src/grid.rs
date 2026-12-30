@@ -8,12 +8,25 @@ use crate::theme::space;
 pub enum View {
     List,
     Grid,
+    Reel,
 }
 
 impl View {
-    /// "list" (any case, trimmed) is the list; anything else is the grid.
+    /// In the order the switch shows them.
+    pub const ALL: [View; 3] = [View::Grid, View::List, View::Reel];
+
+    /// A stored form in any case, trimmed; anything else is the grid.
     pub fn parse(s: &str) -> View {
-        if s.trim().eq_ignore_ascii_case("list") { View::List } else { View::Grid }
+        View::ALL.into_iter().find(|v| s.trim().eq_ignore_ascii_case(v.as_str())).unwrap_or(View::Grid)
+    }
+
+    /// Its name on the switch.
+    pub fn label(self) -> &'static str {
+        match self {
+            View::List => "List",
+            View::Grid => "Grid",
+            View::Reel => "Reel",
+        }
     }
 
     /// The stored form, also what `view.txt` holds.
@@ -21,6 +34,7 @@ impl View {
         match self {
             View::List => "list",
             View::Grid => "grid",
+            View::Reel => "reel",
         }
     }
 }
@@ -73,7 +87,9 @@ mod tests {
         for s in ["", "wide", "\u{0}"] {
             assert_eq!(View::parse(s), View::Grid);
         }
-        assert_eq!(View::parse(View::Grid.as_str()), View::Grid);
+        for v in View::ALL {
+            assert_eq!(View::parse(v.as_str()), v);
+        }
     }
 
     #[test]

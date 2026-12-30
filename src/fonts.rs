@@ -1,19 +1,34 @@
 //! Loads font files into egui on demand, off the UI thread, so only the fonts on screen cost memory.
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use eframe::egui::{self, FontData, FontFamily, FontInsert, InsertFontFamily, epaint::text::FontPriority};
+use eframe::egui::{self, FontData, FontFamily, FontInsert, InsertFontFamily, epaint::text::{FontPriority, FontProvider}};
 
 use crate::scan::Face;
+
+/// The loaded fonts, which egui asks for by family the first time a family is drawn. Adding fonts
+/// with `add_font` instead makes egui start over: every glyph on screen is drawn again for each
+/// font that arrives, which stutters while scrolling.
+#[derive(Default)]
+struct Shelf(Mutex<HashMap<String, FontInsert>>);
+
+impl FontProvider for Shelf {
+    fn fonts_for_family(&self, family: &FontFamily) -> Vec<FontInsert> {
+        let FontFamily::Name(name) = family else { return Vec::new() };
+        let fonts = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        fonts.get(&**name).cloned().into_iter().collect()
+    }
+}
 
 pub struct FontLoader {
     requests: Sender<(String, PathBuf, u32)>,
     loaded: Receiver<FontInsert>,
     requested: HashSet<String>,
-    /// Added to egui last frame; usable from this frame on.
-    arriving: Vec<String>,
+    shelf: Arc<Shelf>,
+    /// Whether egui knows the shelf.
+    installed: bool,
     ready: HashSet<String>,
 }
 
@@ -43,17 +58,20 @@ impl FontLoader {
                 }
             }
         });
-        Self { requests, loaded, requested: HashSet::new(), arriving: Vec::new(), ready: HashSet::new() }
+        Self { requests, loaded, requested: HashSet::new(), shelf: Arc::default(), installed: false, ready: HashSet::new() }
     }
 
     /// Call once at the start of every frame.
     pub fn pump(&mut self, ctx: &egui::Context) {
-        self.ready.extend(self.arriving.drain(..));
-        while let Ok(insert) = self.loaded.try_recv() {
-            self.arriving.push(insert.name.clone());
-            ctx.add_font(insert);
+        if !self.installed {
+            ctx.add_font_provider(self.shelf.clone());
+            self.installed = true;
         }
-        if !self.arriving.is_empty() || self.waiting() {
+        for insert in self.loaded.try_iter() {
+            self.ready.insert(insert.name.clone());
+            self.shelf.0.lock().unwrap_or_else(PoisonError::into_inner).insert(insert.name.clone(), insert);
+        }
+        if self.waiting() {
             ctx.request_repaint();
         }
     }

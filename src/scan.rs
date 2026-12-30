@@ -17,6 +17,8 @@ pub struct Face {
     pub scripts: u16,
     /// Has an `fvar` table (adjustable weight, width and so on).
     pub variable: bool,
+    /// Lowest and highest weight of a variable font with a weight axis.
+    pub wght: Option<(u16, u16)>,
     pub source: usize,
 }
 
@@ -125,6 +127,11 @@ fn faces_in_file(path: &Path, source: usize) -> Vec<Face> {
                 script: crate::samples::script_of(|c| face.glyph_index(c).is_some_and(|g| g.0 != 0)),
                 scripts: crate::samples::script_mask(|c| face.glyph_index(c).is_some_and(|g| g.0 != 0)),
                 variable: face.is_variable(),
+                wght: face
+                    .variation_axes()
+                    .into_iter()
+                    .find(|a| a.tag == ttf_parser::Tag::from_bytes(b"wght"))
+                    .map(|a| (a.min_value.ceil() as u16, a.max_value.floor() as u16)),
                 source,
             })
         })

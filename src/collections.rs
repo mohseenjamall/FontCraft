@@ -84,6 +84,7 @@ mod tests {
                 script: 0,
                 scripts,
                 variable: variable && i == 0,
+                wght: None,
                 source: 0,
             })
             .collect();

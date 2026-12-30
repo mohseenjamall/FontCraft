@@ -72,6 +72,21 @@ pub fn fallback_fonts() -> Vec<PathBuf> {
     found.into_iter().filter(|p| p.exists()).collect()
 }
 
+/// True when the person asked the system for less motion ("Animation effects" off on Windows).
+/// Read each time, so a change counts at once. macOS and Linux are not asked yet.
+pub fn less_motion() -> bool {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW};
+        let mut on: i32 = 1;
+        // SAFETY: this action writes one BOOL to the pointer, which is a live local.
+        let ok = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut on).cast(), 0) };
+        ok != 0 && on == 0
+    }
+    #[cfg(not(windows))]
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -88,8 +88,9 @@ fn button(
 }
 
 /// A two-or-more segment switch, 28 px high with a hairline track: the chosen segment sits on
-/// `CHROME_RAISED`, the others are dim and lift on hover. Returns the segment clicked this frame.
-pub fn segmented(ui: &mut egui::Ui, labels: &[&str], selected: usize) -> Option<usize> {
+/// `CHROME_RAISED`, the others are dim and lift on hover. `marked` gets a
+/// short accent line under its label. Returns the segment clicked this frame.
+pub fn segmented(ui: &mut egui::Ui, labels: &[&str], selected: usize, marked: Option<usize>) -> Option<usize> {
     const HEIGHT: f32 = 28.0;
     let font = FontId::new(size::BODY, theme::medium());
     // Placeholder colour, so the same galley can be painted as chosen or dim.
@@ -117,6 +118,10 @@ pub fn segmented(ui: &mut egui::Ui, labels: &[&str], selected: usize) -> Option<
         }
         let text = if chosen { color::CHROME_TEXT } else { color::CHROME_TEXT_DIM };
         painter.galley(seg.center() - galley.size() / 2.0, galley, text);
+        if marked == Some(i) {
+            let line = egui::Rect::from_center_size(egui::pos2(seg.center().x, inner.bottom() - 2.0), egui::vec2(12.0, 2.0));
+            painter.rect_filled(line, 1.0, color::ACCENT_ON_DARK);
+        }
         if hovered && response.clicked() {
             clicked = Some(i);
         }
@@ -125,6 +130,43 @@ pub fn segmented(ui: &mut egui::Ui, labels: &[&str], selected: usize) -> Option<
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     clicked
+}
+
+/// Room the pin takes in the header, with and without its label.
+pub const PIN_WIDE: f32 = 126.0;
+pub const PIN_NARROW: f32 = 28.0;
+
+/// The pin beside the view switch: "Set as default", or a quiet "Default view" when this view
+/// already is. Without `label` only the pin shows.
+pub fn pin(ui: &mut egui::Ui, pinned: bool, label: bool) -> Response {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(if label { PIN_WIDE } else { PIN_NARROW }, 28.0), egui::Sense::click());
+    let name = if pinned { "Default view" } else { "Set as default" };
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, pinned, name));
+    let painter = ui.painter();
+    if !pinned {
+        let fill = if response.hovered() { color::CHROME_HOVER } else { Color32::TRANSPARENT };
+        let line = if response.has_focus() { color::ACCENT_ON_DARK } else { color::CHROME_LINE };
+        painter.rect(rect, radius::CONTROL, fill, Stroke::new(1.0, line), egui::StrokeKind::Inside);
+    }
+    let ink = if pinned { color::CHROME_TEXT_DIM } else { color::CHROME_TEXT };
+    // A 16 px pushpin: head, waist, collar and needle.
+    let at = egui::pos2(if label { rect.left() + space::S } else { rect.center().x - 8.0 }, rect.center().y - 8.0);
+    let p = |x: f32, y: f32| at + egui::vec2(x, y);
+    let stroke = Stroke::new(1.3, ink);
+    painter.line_segment([p(5.5, 2.5), p(10.5, 2.5)], stroke);
+    let body = vec![p(6.5, 2.5), p(9.5, 2.5), p(9.5, 6.5), p(11.5, 9.0), p(4.5, 9.0), p(6.5, 6.5)];
+    if pinned {
+        // The waist makes the outline concave, so it is filled as two convex parts.
+        painter.rect_filled(egui::Rect::from_min_max(p(6.5, 2.5), p(9.5, 6.5)), 0.0, ink);
+        painter.add(egui::Shape::convex_polygon(vec![p(6.5, 6.5), p(9.5, 6.5), p(11.5, 9.0), p(4.5, 9.0)], ink, Stroke::NONE));
+    }
+    painter.add(egui::Shape::closed_line(body, stroke));
+    painter.line_segment([p(8.0, 9.0), p(8.0, 14.0)], stroke);
+    if label {
+        let font = FontId::new(size::BODY, theme::medium());
+        painter.text(egui::pos2(at.x + 22.0, rect.center().y), egui::Align2::LEFT_CENTER, name, font, ink);
+    }
+    if pinned { response } else { response.on_hover_cursor(egui::CursorIcon::PointingHand) }
 }
 
 /// Text that acts as a link: cobalt, underlined, pointing hand.

@@ -7,6 +7,7 @@ mod activate_unix;
 mod added;
 mod app;
 mod collections;
+mod default_view;
 mod details;
 mod disabled;
 mod fonts;
@@ -15,6 +16,9 @@ mod my_collections;
 mod grid;
 mod header;
 mod platform;
+mod reel;
+mod reel_draw;
+mod reel_motion;
 mod samples;
 mod scan;
 mod sidebar;
@@ -133,7 +137,7 @@ fn main() -> eframe::Result {
     let text = arg("--text");
     // Starts with one collection chosen (turnedon, arabic, english, variable, weights, or one of your own), for screenshots.
     let collection = arg("--collection");
-    // Starts in the grid, "grid", or the default list (used with --screenshot to check the cards).
+    // Starts in this view: grid, list or reel (used with --screenshot).
     let view = arg("--view");
     // Forces "light" or "dark" for screenshots; without it the system decides.
     let theme = arg("--theme").and_then(|v| match v.as_str() {
