@@ -227,6 +227,7 @@ impl FontApp {
         self.reel.settle_on(&names);
         self.reel.touched |= self.reel.index != was;
         if moving {
+            self.loader.moving = true;
             ui.ctx().request_repaint();
         }
 

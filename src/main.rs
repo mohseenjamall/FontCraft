@@ -56,7 +56,15 @@ struct Runner {
     _tray: Option<tray_icon::TrayIcon>,
 }
 
+/// Side of egui's glyph picture. It takes the largest the graphics card allows (often 16384), and
+/// a few hundred large sentences in the reel would then fill hundreds of megabytes.
+const GLYPHS_SIDE: usize = 4096;
+
 impl eframe::App for Runner {
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, input: &mut egui::RawInput) {
+        input.max_texture_side = input.max_texture_side.map(|side| side.min(GLYPHS_SIDE));
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.app.ui(ui, frame);
         #[cfg(windows)]
